@@ -1,4 +1,6 @@
 import { Link } from 'react-router-dom';
+import Navbar from './components/Navbar';
+import { TEAM_EMAIL } from './data/demoStore';
 
 /* ─── GLOBAL STYLES ────────────────────────────────────────────────────────── */
 (function injectGlobal() {
@@ -34,9 +36,6 @@ import { Link } from 'react-router-dom';
     .tly-cta { transition: opacity .18s, transform .18s, box-shadow .18s; }
     .tly-cta:hover { opacity:.86; transform:translateY(-2px); box-shadow:0 12px 36px rgba(47,91,234,.42) !important; }
 
-    .tly-nav-btn { transition: border-color .18s, color .18s; }
-    .tly-nav-btn:hover { border-color: #2F5BEA !important; color: #e5e5e5 !important; }
-
     .tly-foot-a { transition: color .18s; }
     .tly-foot-a:hover { color: #7c9ef5 !important; }
 
@@ -51,15 +50,15 @@ import { Link } from 'react-router-dom';
 }());
 
 /* ─── TOKENS ──────────────────────────────────────────────────────────────── */
-const bg    = '#0a0a0a';
-const surf  = '#1a1a1a';
-const bord  = '#333333';
-const bordLo= '#1f1f1f';
-const txt   = '#e5e5e5';
-const muted = '#a3a3a3';
-const faint = '#555555';
-const grad  = 'linear-gradient(135deg, #2F5BEA 0%, #7c3aed 100%)';
-const gradT = 'linear-gradient(135deg, #6090ff 0%, #a78bfa 100%)';
+const bg     = '#0a0a0a';
+const surf   = '#1a1a1a';
+const bord   = '#333333';
+const bordLo = '#1f1f1f';
+const txt    = '#e5e5e5';
+const muted  = '#a3a3a3';
+const faint  = '#737373';
+const grad   = 'linear-gradient(135deg, #2F5BEA 0%, #7c3aed 100%)';
+const gradT  = 'linear-gradient(135deg, #6090ff 0%, #a78bfa 100%)';
 
 /* ─── SUB-COMPONENTS ──────────────────────────────────────────────────────── */
 function SectionLabel({ children }) {
@@ -86,32 +85,12 @@ export default function Landing() {
     <div style={{ background: bg, color: txt, minHeight: '100vh', fontFamily: "'Inter',sans-serif" }}>
 
       {/* ══ NAV ══ */}
-      <nav className="tly-pad" style={{
-        position: 'sticky', top: 0, zIndex: 100,
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        paddingTop: 0, paddingBottom: 0,
-        paddingLeft: 'clamp(16px,5vw,72px)', paddingRight: 'clamp(16px,5vw,72px)',
-        height: '58px',
-        background: 'rgba(10,10,10,.92)', backdropFilter: 'blur(16px)',
-        borderBottom: `1px solid ${bordLo}`,
-      }}>
-        <span style={{ fontWeight: 900, fontSize: '.95rem', letterSpacing: '.14em',
-          background: grad, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-          TUTLY
-        </span>
-        <Link to="/login" className="tly-nav-btn" style={{
-          padding: '7px 18px', borderRadius: '8px',
-          border: `1px solid ${bord}`, color: muted,
-          textDecoration: 'none', fontSize: '.8rem', fontWeight: 500,
-        }}>
-          Iniciar sesión
-        </Link>
-      </nav>
+      <Navbar />
 
       {/* ══ HERO ══ */}
       <section className="tly-pad" style={{
         paddingLeft: 'clamp(18px,5vw,72px)', paddingRight: 'clamp(18px,5vw,72px)',
-        paddingTop: 'clamp(72px,12vw,128px)', paddingBottom: 'clamp(64px,10vw,112px)',
+        paddingTop: 'clamp(56px,10vw,112px)', paddingBottom: 'clamp(56px,9vw,96px)',
         textAlign: 'center', position: 'relative', overflow: 'hidden',
       }}>
         {/* Background blob */}
@@ -124,18 +103,19 @@ export default function Landing() {
 
         {/* Badge */}
         <div className="tly-up1" style={{
-          display: 'inline-block', marginBottom: '28px',
-          padding: '5px 16px', borderRadius: '50px',
-          border: `1px solid ${bord}`,
-          fontSize: '.7rem', fontWeight: 600, letterSpacing: '.12em',
-          color: faint, textTransform: 'uppercase',
+          display: 'inline-block', marginBottom: '24px',
+          padding: '6px 16px', borderRadius: '50px',
+          border: '1px solid rgba(245, 158, 11, 0.45)',
+          background: 'rgba(245, 158, 11, 0.08)',
+          fontSize: '.72rem', fontWeight: 700, letterSpacing: '.1em',
+          color: '#fbbf24', textTransform: 'uppercase',
         }}>
-          Plataforma de tutorías asincrónicas
+          Versión beta · Plataforma de tutorías asincrónicas
         </div>
 
         {/* Headline */}
         <h1 className="tly-up2 tly-hero-h" style={{
-          fontSize: 'clamp(2.1rem, 6vw, 4.8rem)',
+          fontSize: 'clamp(2.1rem, 6vw, 4.6rem)',
           fontWeight: 900, lineHeight: 1.06, letterSpacing: '-.03em',
           marginBottom: '22px',
           background: gradT,
@@ -147,24 +127,35 @@ export default function Landing() {
         {/* Sub */}
         <p className="tly-up3" style={{
           fontSize: 'clamp(.92rem, 2vw, 1.15rem)',
-          color: muted, maxWidth: '480px', margin: '0 auto 44px', lineHeight: 1.7,
+          color: muted, maxWidth: '500px', margin: '0 auto 36px', lineHeight: 1.7,
         }}>
           Aprender es más fácil cuando alguien te explica el{' '}
           <span style={{ color: txt, fontWeight: 600 }}>porqué</span>.
         </p>
 
         {/* CTA */}
-        <Link to="/login" className="tly-up4 tly-cta" style={{
-          display: 'inline-block',
-          padding: '14px 44px',
-          background: grad, color: '#fff',
-          fontWeight: 700, fontSize: '.95rem',
-          borderRadius: '10px', textDecoration: 'none',
-          letterSpacing: '.03em',
-          boxShadow: '0 6px 28px rgba(47,91,234,.30)',
-        }}>
-          Entrar a la Plataforma
-        </Link>
+        <div className="tly-up4" style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
+          <Link to="/login" className="tly-cta" style={{
+            display: 'inline-block',
+            padding: '14px 36px',
+            background: grad, color: '#fff',
+            fontWeight: 700, fontSize: '.95rem',
+            borderRadius: '10px', textDecoration: 'none',
+            letterSpacing: '.02em',
+            boxShadow: '0 6px 28px rgba(47,91,234,.30)',
+          }}>
+            Entrar a la Plataforma
+          </Link>
+          <Link to="/acerca" style={{
+            display: 'inline-block',
+            padding: '14px 26px',
+            border: `1px solid ${bord}`, color: txt,
+            fontWeight: 600, fontSize: '.92rem',
+            borderRadius: '10px', textDecoration: 'none',
+          }}>
+            Acerca del proyecto
+          </Link>
+        </div>
       </section>
 
       {/* ══ STAT HIGHLIGHT ══ */}
@@ -268,7 +259,7 @@ export default function Landing() {
           Deja de perder tiempo.<br />Empieza a entender de verdad.
         </h2>
         <p style={{ fontSize: '.93rem', color: muted, marginBottom: '34px' }}>
-          Únete a TUTLY y destrábate hoy mismo.
+          Prueba TUTLY en versión beta con las cuentas de demostración precargadas.
         </p>
         <Link to="/login" className="tly-cta" style={{
           display: 'inline-block', padding: '14px 48px',
@@ -290,8 +281,14 @@ export default function Landing() {
         gap: '10px', textAlign: 'center',
       }}>
         <span style={{ fontSize: '.76rem', color: faint }}>
-          © {new Date().getFullYear()} <strong style={{ color: muted }}>JOBM Tech</strong>. Todos los derechos reservados.
+          © {new Date().getFullYear()} <strong style={{ color: muted }}>TUTLY</strong> · Prototipo académico en versión beta
         </span>
+        <span style={{ color: bordLo }}>·</span>
+        <Link to="/acerca" className="tly-foot-a" style={{
+          fontSize: '.76rem', color: faint, textDecoration: 'none',
+        }}>
+          Acerca de
+        </Link>
         <span style={{ color: bordLo }}>·</span>
         <Link to="/privacidad" className="tly-foot-a" style={{
           fontSize: '.76rem', color: faint, textDecoration: 'none',
@@ -304,6 +301,12 @@ export default function Landing() {
         }}>
           Términos y Condiciones
         </Link>
+        <span style={{ color: bordLo }}>·</span>
+        <a href={`mailto:${TEAM_EMAIL}`} className="tly-foot-a" style={{
+          fontSize: '.76rem', color: faint, textDecoration: 'none',
+        }}>
+          {TEAM_EMAIL}
+        </a>
       </footer>
 
     </div>
