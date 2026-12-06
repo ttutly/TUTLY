@@ -7,6 +7,7 @@ import {
   getDoubts,
   getSessionUser,
   resolveDoubt,
+  subscribeAuthChange,
 } from './data/demoStore';
 
 const SUBJECT_OPTIONS = [
@@ -58,20 +59,24 @@ function compressImageFile(file) {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.72));
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              reject(new Error('No se pudo comprimir la imagen.'));
+              return;
+            }
+            resolve({
+              blob,
+              previewUrl: URL.createObjectURL(blob),
+            });
+          },
+          'image/jpeg',
+          0.72
+        );
       };
       img.src = reader.result;
     };
     reader.readAsDataURL(file);
-  });
-}
-
-function blobToDataUrl(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('No se pudo procesar el audio.'));
-    reader.onloadend = () => resolve(reader.result);
-    reader.readAsDataURL(blob);
   });
 }
 
@@ -85,13 +90,16 @@ function pickAudioMimeType() {
 
 export default function Panel() {
   const navigate = useNavigate();
-  const [user, setUser] = useState(() => getSessionUser());
-  const [doubts, setDoubts] = useState(() => getDoubts());
+  const [user, setUser] = useState(null);
+  const [doubts, setDoubts] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   // Student form state
   const [subject, setSubject] = useState('Matemáticas');
   const [question, setQuestion] = useState('');
+  const [imageBlob, setImageBlob] = useState(null);
   const [imageDataUrl, setImageDataUrl] = useState('');
+  const [isSubmittingDoubt, setIsSubmittingDoubt] = useState(false);
   const [studentMsg, setStudentMsg] = useState('');
   const [studentErr, setStudentErr] = useState('');
 
@@ -99,15 +107,19 @@ export default function Panel() {
   const [filter, setFilter] = useState('pendiente');
   const [activeDoubtId, setActiveDoubtId] = useState(null);
   const [replyText, setReplyText] = useState('');
+  const [audioBlob, setAudioBlob] = useState(null);
+  const [existingAudioPath, setExistingAudioPath] = useState('');
   const [audioDataUrl, setAudioDataUrl] = useState('');
   const [audioDuration, setAudioDuration] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
+  const [isSubmittingReply, setIsSubmittingReply] = useState(false);
   const [tutorErr, setTutorErr] = useState('');
   const [tutorMsg, setTutorMsg] = useState('');
 
   // Delete account confirmation
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Speech synthesis playback state
   const [speakingId, setSpeakingId] = useState(null);
@@ -120,13 +132,33 @@ export default function Panel() {
   const chunksRef = useRef([]);
 
   useEffect(() => {
-    const current = getSessionUser();
-    if (!current) {
-      navigate('/login', { replace: true });
-      return;
-    }
-    setUser(current);
-    setDoubts(getDoubts());
+    let active = true;
+    const loadPanel = async () => {
+      const current = await getSessionUser();
+      if (!active) return;
+      if (!current) {
+        navigate('/login', { replace: true });
+        return;
+      }
+      setUser(current);
+      const list = await getDoubts();
+      if (active) {
+        setDoubts(list);
+        setIsLoading(false);
+      }
+    };
+    loadPanel();
+
+    const unsubscribe = subscribeAuthChange((session) => {
+      if (!session && active) {
+        navigate('/login', { replace: true });
+      }
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [navigate]);
 
   useEffect(() => {
@@ -141,16 +173,35 @@ export default function Panel() {
     };
   }, []);
 
+  if (isLoading) {
+    return (
+      <div style={{ minHeight: '100vh', background: 'var(--bg-paper)', color: 'var(--ink)' }}>
+        <Navbar />
+        <main style={{ maxWidth: '920px', margin: '0 auto', padding: '48px 16px', textAlign: 'center', color: 'var(--ink-muted)' }}>
+          Cargando tu espacio de tutoría...
+        </main>
+      </div>
+    );
+  }
+
   if (!user) return null;
 
-  const refreshDoubts = () => setDoubts(getDoubts());
+  const refreshDoubts = async () => {
+    const list = await getDoubts();
+    setDoubts(list);
+  };
 
   const clearSelectedImage = () => {
+    if (imageDataUrl.startsWith('blob:')) URL.revokeObjectURL(imageDataUrl);
+    setImageBlob(null);
     setImageDataUrl('');
     if (imageInputRef.current) imageInputRef.current.value = '';
   };
 
   const clearSelectedAudio = () => {
+    if (audioDataUrl.startsWith('blob:')) URL.revokeObjectURL(audioDataUrl);
+    setAudioBlob(null);
+    setExistingAudioPath('');
     setAudioDataUrl('');
     setAudioDuration(0);
     if (audioInputRef.current) audioInputRef.current.value = '';
@@ -161,31 +212,39 @@ export default function Panel() {
     if (!file) return;
     setStudentErr('');
     try {
-      const compressed = await compressImageFile(file);
-      setImageDataUrl(compressed);
+      const { blob, previewUrl } = await compressImageFile(file);
+      if (imageDataUrl.startsWith('blob:')) URL.revokeObjectURL(imageDataUrl);
+      setImageBlob(blob);
+      setImageDataUrl(previewUrl);
     } catch (err) {
       setStudentErr(err.message || 'No se pudo procesar la foto.');
     }
   };
 
-  const handleCreateDoubt = (e) => {
+  const handleCreateDoubt = async (e) => {
     e.preventDefault();
+    if (isSubmittingDoubt) return;
     setStudentErr('');
     setStudentMsg('');
-    const res = createDoubt({
-      user,
-      subject,
-      question,
-      imageDataUrl,
-    });
-    if (!res.ok) {
-      setStudentErr(res.error);
-      return;
+    setIsSubmittingDoubt(true);
+    try {
+      const res = await createDoubt({
+        user,
+        subject,
+        question,
+        imageBlob,
+      });
+      if (!res.ok) {
+        setStudentErr(res.error);
+        return;
+      }
+      setQuestion('');
+      clearSelectedImage();
+      setStudentMsg('¡Duda enviada! Ya aparece en tu lista para que un docente la responda.');
+      await refreshDoubts();
+    } finally {
+      setIsSubmittingDoubt(false);
     }
-    setQuestion('');
-    clearSelectedImage();
-    setStudentMsg('¡Duda enviada! Ya aparece en tu lista para que un docente la responda.');
-    refreshDoubts();
   };
 
   const stopRecording = () => {
@@ -221,15 +280,13 @@ export default function Panel() {
         }
       };
 
-      recorder.onstop = async () => {
+      recorder.onstop = () => {
         const mimeType = recorder.mimeType || supportedType || 'audio/webm';
         const blob = new Blob(chunksRef.current, { type: mimeType });
-        try {
-          const dataUrl = await blobToDataUrl(blob);
-          setAudioDataUrl(dataUrl);
-        } catch {
-          setTutorErr('No se pudo guardar el audio grabado.');
-        }
+        if (audioDataUrl.startsWith('blob:')) URL.revokeObjectURL(audioDataUrl);
+        setAudioBlob(blob);
+        setExistingAudioPath('');
+        setAudioDataUrl(URL.createObjectURL(blob));
         stream.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
       };
@@ -238,6 +295,8 @@ export default function Panel() {
       setIsRecording(true);
       setRecordSeconds(0);
       setAudioDuration(0);
+      setAudioBlob(null);
+      setExistingAudioPath('');
       setAudioDataUrl('');
 
       let elapsed = 0;
@@ -258,39 +317,45 @@ export default function Panel() {
     const file = e.target.files?.[0];
     if (!file) return;
     setTutorErr('');
-    if (file.size > 1_500_000) {
-      setTutorErr('El audio supera 1.5 MB. Usa un clip corto para esta prueba.');
+    if (file.size > 3_000_000) {
+      setTutorErr('El audio supera 3 MB. Usa un clip corto para esta prueba.');
       return;
     }
-    try {
-      const dataUrl = await blobToDataUrl(file);
-      setAudioDataUrl(dataUrl);
-      setAudioDuration(0);
-    } catch {
-      setTutorErr('No se pudo cargar el archivo de audio.');
-    }
+    if (audioDataUrl.startsWith('blob:')) URL.revokeObjectURL(audioDataUrl);
+    setAudioBlob(file);
+    setExistingAudioPath('');
+    setAudioDataUrl(URL.createObjectURL(file));
+    setAudioDuration(0);
   };
 
-  const handleResolveDoubt = (e, doubtId) => {
+  const handleResolveDoubt = async (e, doubtId) => {
     e.preventDefault();
+    if (isSubmittingReply) return;
     setTutorErr('');
     setTutorMsg('');
     if (isRecording) stopRecording();
-    const res = resolveDoubt(doubtId, {
-      tutorName: user.name,
-      tutorReplyText: replyText,
-      audioDataUrl,
-      audioDurationSec: audioDuration,
-    });
-    if (!res.ok) {
-      setTutorErr(res.error);
-      return;
+    setIsSubmittingReply(true);
+    try {
+      const res = await resolveDoubt(doubtId, {
+        user,
+        tutorName: user.name,
+        tutorReplyText: replyText,
+        audioBlob,
+        existingAudioPath,
+        audioDurationSec: audioDuration,
+      });
+      if (!res.ok) {
+        setTutorErr(res.error);
+        return;
+      }
+      setActiveDoubtId(null);
+      setReplyText('');
+      clearSelectedAudio();
+      setTutorMsg('Explicación enviada. El estudiante ya puede verla y escucharla.');
+      await refreshDoubts();
+    } finally {
+      setIsSubmittingReply(false);
     }
-    setActiveDoubtId(null);
-    setReplyText('');
-    clearSelectedAudio();
-    setTutorMsg('Explicación enviada. El estudiante ya puede verla y escucharla.');
-    refreshDoubts();
   };
 
   const toggleSpeakText = (doubtId, text) => {
@@ -310,9 +375,15 @@ export default function Panel() {
     window.speechSynthesis.speak(utterance);
   };
 
-  const handleDeleteAccount = () => {
-    deleteCurrentAccount();
-    navigate('/login?deleted=1', { replace: true });
+  const handleDeleteAccount = async () => {
+    if (isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteCurrentAccount();
+      navigate('/login?deleted=1', { replace: true });
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const myDoubts = doubts.filter((d) => d.authorId === user.id);
@@ -400,6 +471,7 @@ export default function Panel() {
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
               <button
                 type="button"
+                disabled={isDeleting}
                 onClick={handleDeleteAccount}
                 style={{
                   padding: '9px 16px',
@@ -409,11 +481,12 @@ export default function Panel() {
                   color: '#fff',
                   fontSize: '.83rem',
                   fontWeight: 700,
-                  cursor: 'pointer',
+                  cursor: isDeleting ? 'wait' : 'pointer',
+                  opacity: isDeleting ? 0.7 : 1,
                   fontFamily: "'Inter', sans-serif",
                 }}
               >
-                Sí, eliminar mi cuenta y mis datos
+                {isDeleting ? 'Eliminando...' : 'Sí, eliminar mi cuenta y mis datos'}
               </button>
               <button
                 type="button"
@@ -531,10 +604,11 @@ export default function Panel() {
 
                 <button
                   type="submit"
+                  disabled={isSubmittingDoubt}
                   className="tly-btn-primary"
-                  style={{ padding: '12px 20px', fontSize: '.93rem' }}
+                  style={{ padding: '12px 20px', fontSize: '.93rem', opacity: isSubmittingDoubt ? 0.7 : 1 }}
                 >
-                  Enviar duda al tutor
+                  {isSubmittingDoubt ? 'Enviando duda...' : 'Enviar duda al tutor'}
                 </button>
               </form>
             </section>
@@ -761,6 +835,8 @@ export default function Panel() {
                             if (isRecording) stopRecording();
                             setActiveDoubtId(d.id);
                             setReplyText(d.tutorReplyText || '');
+                            setAudioBlob(null);
+                            setExistingAudioPath(d.audioPath || '');
                             setAudioDataUrl(d.audioDataUrl || '');
                             setAudioDuration(d.audioDurationSec || 0);
                             setTutorErr('');
@@ -889,6 +965,7 @@ export default function Panel() {
                           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                             <button
                               type="submit"
+                              disabled={isSubmittingReply}
                               style={{
                                 padding: '9px 18px',
                                 borderRadius: '8px',
@@ -897,11 +974,12 @@ export default function Panel() {
                                 color: '#fff',
                                 fontSize: '.85rem',
                                 fontWeight: 700,
-                                cursor: 'pointer',
+                                cursor: isSubmittingReply ? 'wait' : 'pointer',
+                                opacity: isSubmittingReply ? 0.7 : 1,
                                 fontFamily: "'Inter', sans-serif",
                               }}
                             >
-                              Enviar explicación
+                              {isSubmittingReply ? 'Enviando...' : 'Enviar explicación'}
                             </button>
                             <button
                               type="button"

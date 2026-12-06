@@ -1,40 +1,34 @@
-// Almacenamiento local temporal para el prototipo en versión beta.
-// Mantiene 3 cuentas de prueba con datos ficticios y permite probar el flujo
-// completo sin conectar aún la base de datos externa.
-
-const USERS_KEY = 'tutly_beta_users_v1';
-const DOUBTS_KEY = 'tutly_beta_doubts_v1';
-const SESSION_KEY = 'tutly_beta_session_v1';
+import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
 
 export const TEAM_EMAIL = 'ttutly7@gmail.com';
 export const PRIVACY_EMAIL = 'ttutly7@gmail.com';
 
+const MEDIA_BUCKET = 'tutorias-media';
+const DEMO_PASSWORD = import.meta.env.VITE_DEMO_USER_PASSWORD || 'Prueba123!';
+
 export const SEED_USERS = [
   {
-    id: 'u-prueba1',
+    id: '34ad27f0-c64d-407b-8477-d5ea30e43093',
     name: 'Estudiante Uno',
-    email: 'prueba1@ejemplo.com',
-    password: 'Prueba123!',
+    email: 'prueba1@tutly.com',
     role: 'estudiante',
     course: '2.º BGU, paralelo A',
     subject: '',
     isDemoSeed: true,
   },
   {
-    id: 'u-prueba2',
+    id: '559e6d63-bd16-465e-b4ba-94283b72406c',
     name: 'Estudiante Dos',
-    email: 'prueba2@ejemplo.com',
-    password: 'Prueba123!',
+    email: 'prueba2@tutly.com',
     role: 'estudiante',
     course: '3.º BGU, paralelo B',
     subject: '',
     isDemoSeed: true,
   },
   {
-    id: 'u-prueba3',
+    id: '611b4933-99f0-433a-8477-9d7280930626',
     name: 'Docente Prueba',
-    email: 'prueba3@ejemplo.com',
-    password: 'Prueba123!',
+    email: 'prueba3@tutly.com',
     role: 'docente',
     course: '',
     subject: 'Matemáticas',
@@ -42,137 +36,151 @@ export const SEED_USERS = [
   },
 ];
 
-export const SEED_DOUBTS = [
-  {
-    id: 'd-demo-1',
-    authorId: 'u-prueba1',
-    authorName: 'Estudiante Uno',
-    authorCourse: '2.º BGU, paralelo A',
-    subject: 'Matemáticas',
-    question:
-      'No entiendo cómo despejar x en la ecuación cuadrática x² - 5x + 6 = 0 usando factorización. ¿Por qué cambian los signos al sacar la respuesta?',
-    imageDataUrl: '',
-    status: 'resuelta',
-    createdAt: '2026-12-05T14:20:00.000Z',
-    resolvedAt: '2026-12-05T14:32:00.000Z',
-    tutorName: 'Docente Prueba',
-    tutorReplyText:
-      'Busca dos números que multiplicados den +6 y sumados den -5: son -2 y -3. Por eso queda (x - 2)(x - 3) = 0. Al igualar cada paréntesis a cero (x - 2 = 0), el número pasa al otro lado sumando, así que x₁ = 2 y x₂ = 3.',
-    audioDataUrl: '',
-    audioDurationSec: 28,
-  },
-  {
-    id: 'd-demo-2',
-    authorId: 'u-prueba1',
-    authorName: 'Estudiante Uno',
-    authorCourse: '2.º BGU, paralelo A',
-    subject: 'Física',
-    question:
-      'En caída libre, ¿por qué se usa siempre g = 9.8 m/s² tanto para una piedra como para una pelota si tienen distinta masa?',
-    imageDataUrl: '',
-    status: 'pendiente',
-    createdAt: '2026-12-05T15:10:00.000Z',
-    resolvedAt: '',
-    tutorName: '',
-    tutorReplyText: '',
-    audioDataUrl: '',
-    audioDurationSec: 0,
-  },
-  {
-    id: 'd-demo-3',
-    authorId: 'u-prueba2',
-    authorName: 'Estudiante Dos',
-    authorCourse: '3.º BGU, paralelo B',
-    subject: 'Química',
-    question:
-      'No logro balancear por tanteo la reacción Fe + O₂ → Fe₂O₃. Siempre me queda impar el oxígeno del lado derecho.',
-    imageDataUrl: '',
-    status: 'pendiente',
-    createdAt: '2026-12-05T16:05:00.000Z',
-    resolvedAt: '',
-    tutorName: '',
-    tutorReplyText: '',
-    audioDataUrl: '',
-    audioDurationSec: 0,
-  },
-];
+function requireSupabase() {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error(
+      'Falta configurar VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en .env.local.'
+    );
+  }
+  return supabase;
+}
 
-function safeRead(key, fallback) {
+function mapProfileRow(row, fallbackEmail = '') {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.nombre || 'Usuario',
+    email: row.email || fallbackEmail || '',
+    role: row.role === 'docente' ? 'docente' : 'estudiante',
+    course: row.curso || '',
+    subject: row.materia || '',
+    isDemoSeed: Boolean(row.is_demo_seed),
+  };
+}
+
+function translateAuthError(error, fallback) {
+  const msg = (error?.message || '').toLowerCase();
+  if (msg.includes('invalid login credentials')) {
+    return 'Correo o contraseña incorrectos.';
+  }
+  if (msg.includes('email not confirmed')) {
+    return 'Debes confirmar tu correo electrónico antes de iniciar sesión.';
+  }
+  if (msg.includes('user already registered')) {
+    return 'Ya existe una cuenta registrada con ese correo.';
+  }
+  if (msg.includes('rate limit') || error?.status === 429) {
+    return 'Demasiados intentos en poco tiempo. Espera un momento o usa una cuenta de prueba.';
+  }
+  if (msg.includes('password') && msg.includes('6')) {
+    return 'La contraseña debe tener al menos 6 caracteres.';
+  }
+  if (msg.includes('invalid') && msg.includes('email')) {
+    return 'Ingresa un correo electrónico válido.';
+  }
+  return error?.message || fallback;
+}
+
+async function fetchOrEnsureProfile(authUser) {
+  const client = requireSupabase();
+  if (!authUser) return null;
+
+  const { data: existing, error: selectErr } = await client
+    .from('profiles')
+    .select('id, nombre, email, role, curso, materia, is_demo_seed')
+    .eq('id', authUser.id)
+    .maybeSingle();
+
+  if (selectErr) {
+    throw selectErr;
+  }
+  if (existing) {
+    return mapProfileRow(existing, authUser.email);
+  }
+
+  const meta = authUser.user_metadata || {};
+  const role = meta.role === 'docente' ? 'docente' : 'estudiante';
+  const payload = {
+    id: authUser.id,
+    nombre: (meta.name || meta.nombre || authUser.email?.split('@')[0] || 'Usuario').trim(),
+    email: (authUser.email || '').trim().toLowerCase(),
+    role,
+    curso: role === 'estudiante' ? (meta.course || meta.curso || '').trim() : '',
+    materia: role === 'docente' ? (meta.subject || meta.materia || '').trim() : '',
+    accepted_privacy_at: new Date().toISOString(),
+    is_demo_seed: Boolean(meta.is_demo_seed),
+  };
+
+  const { data: inserted, error: upsertErr } = await client
+    .from('profiles')
+    .upsert(payload, { onConflict: 'id', ignoreDuplicates: true })
+    .select('id, nombre, email, role, curso, materia, is_demo_seed')
+    .maybeSingle();
+
+  if (upsertErr) {
+    throw upsertErr;
+  }
+  return mapProfileRow(inserted || payload, authUser.email);
+}
+
+export function subscribeAuthChange(callback) {
+  if (!isSupabaseConfigured || !supabase) return () => {};
+  const {
+    data: { subscription },
+  } = supabase.auth.onAuthStateChange((_event, session) => {
+    callback(session);
+  });
+  return () => subscription.unsubscribe();
+}
+
+export async function getSessionUser() {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const {
+    data: { session },
+    error,
+  } = await supabase.auth.getSession();
+
+  if (error || !session?.user) return null;
+
   try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    return JSON.parse(raw);
+    return await fetchOrEnsureProfile(session.user);
   } catch {
-    return fallback;
+    return null;
   }
 }
 
-function safeWrite(key, value) {
+export async function loginWithCredentials(email, password) {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch {
-    return false;
+    const client = requireSupabase();
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !password) {
+      return { ok: false, error: 'Ingresa tu correo y contraseña.' };
+    }
+
+    const { data, error } = await client.auth.signInWithPassword({
+      email: cleanEmail,
+      password,
+    });
+    if (error || !data?.user) {
+      return { ok: false, error: translateAuthError(error, 'Correo o contraseña incorrectos.') };
+    }
+
+    const profile = await fetchOrEnsureProfile(data.user);
+    return { ok: true, user: profile };
+  } catch (err) {
+    return { ok: false, error: translateAuthError(err, 'No se pudo iniciar sesión.') };
   }
 }
 
-export function ensureSeedData() {
-  if (!safeRead(USERS_KEY, null)) {
-    safeWrite(USERS_KEY, SEED_USERS);
-  }
-  if (!safeRead(DOUBTS_KEY, null)) {
-    safeWrite(DOUBTS_KEY, SEED_DOUBTS);
-  }
+export async function loginQuickDemo(email) {
+  return loginWithCredentials(email, DEMO_PASSWORD);
 }
 
-export function resetDemoData() {
-  safeWrite(USERS_KEY, SEED_USERS);
-  safeWrite(DOUBTS_KEY, SEED_DOUBTS);
-  localStorage.removeItem(SESSION_KEY);
-}
-
-export function getUsers() {
-  ensureSeedData();
-  return safeRead(USERS_KEY, SEED_USERS) || [];
-}
-
-export function getSessionUser() {
-  ensureSeedData();
-  const sessionId = safeRead(SESSION_KEY, null);
-  if (!sessionId) return null;
-  const users = getUsers();
-  return users.find((u) => u.id === sessionId) || null;
-}
-
-export function loginWithCredentials(email, password) {
-  const normalized = email.trim().toLowerCase();
-  const users = getUsers();
-  const found = users.find(
-    (u) => u.email.toLowerCase() === normalized && u.password === password
-  );
-  if (!found) {
-    return { ok: false, error: 'Correo o contraseña incorrectos.' };
-  }
-  safeWrite(SESSION_KEY, found.id);
-  return { ok: true, user: found };
-}
-
-export function loginQuickDemo(email) {
-  const users = getUsers();
-  const found = users.find(
-    (u) => u.email.toLowerCase() === email.trim().toLowerCase()
-  );
-  if (!found) {
-    return { ok: false, error: 'Usuario de prueba no encontrado. Usa "Restaurar datos demo".' };
-  }
-  safeWrite(SESSION_KEY, found.id);
-  return { ok: true, user: found };
-}
-
-export function registerUser({ name, email, password, role, course, subject, acceptedPrivacy }) {
+export async function registerUser({ name, email, password, role, course, subject, acceptedPrivacy }) {
   if (!acceptedPrivacy) {
     return { ok: false, error: 'Debes leer y aceptar la Política de Privacidad para continuar.' };
   }
+
   const cleanName = name.trim();
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanName || !cleanEmail || !password) {
@@ -188,106 +196,275 @@ export function registerUser({ name, email, password, role, course, subject, acc
     return { ok: false, error: 'Indica tu materia principal (por ejemplo: Matemáticas).' };
   }
 
-  const users = getUsers();
-  if (users.some((u) => u.email.toLowerCase() === cleanEmail)) {
-    return { ok: false, error: 'Ya existe una cuenta registrada con ese correo.' };
+  try {
+    const client = requireSupabase();
+    const { data, error } = await client.auth.signUp({
+      email: cleanEmail,
+      password,
+      options: {
+        data: {
+          name: cleanName,
+          role,
+          course: role === 'estudiante' ? course.trim() : '',
+          subject: role === 'docente' ? subject.trim() : '',
+          is_demo_seed: false,
+        },
+      },
+    });
+
+    if (error) {
+      return { ok: false, error: translateAuthError(error, 'No se pudo crear la cuenta.') };
+    }
+
+    if (!data?.session) {
+      return {
+        ok: true,
+        needsEmailConfirmation: true,
+        user: null,
+      };
+    }
+
+    const profile = await fetchOrEnsureProfile(data.user);
+    return { ok: true, needsEmailConfirmation: false, user: profile };
+  } catch (err) {
+    return { ok: false, error: translateAuthError(err, 'No se pudo crear la cuenta.') };
+  }
+}
+
+export async function logoutUser() {
+  if (!isSupabaseConfigured || !supabase) return;
+  await supabase.auth.signOut();
+}
+
+export async function deleteCurrentAccount() {
+  const client = requireSupabase();
+  const current = await getSessionUser();
+  if (!current) return { ok: false };
+
+  if (current.isDemoSeed) {
+    await client
+      .from('dudas')
+      .delete()
+      .eq('author_id', current.id)
+      .eq('is_demo_seed', false);
+    await client.auth.signOut();
+    return { ok: true, isDemo: true };
   }
 
-  const newUser = {
-    id: `u-${Date.now()}`,
-    name: cleanName,
-    email: cleanEmail,
-    password,
-    role,
-    course: role === 'estudiante' ? course.trim() : '',
-    subject: role === 'docente' ? subject.trim() : '',
-    acceptedPrivacyAt: new Date().toISOString(),
-    isDemoSeed: false,
+  await client.from('dudas').delete().eq('author_id', current.id);
+  await client.from('profiles').delete().eq('id', current.id);
+  await client.auth.signOut();
+  return { ok: true, isDemo: false };
+}
+
+export async function resetDemoData() {
+  const client = requireSupabase();
+  const { error } = await client.rpc('restore_demo_data');
+  if (error) {
+    return { ok: false, error: 'No se pudieron restaurar las consultas de prueba.' };
+  }
+  return { ok: true };
+}
+
+function isStoragePath(value) {
+  return Boolean(
+    value &&
+      !value.startsWith('http://') &&
+      !value.startsWith('https://') &&
+      !value.startsWith('data:') &&
+      !value.startsWith('blob:')
+  );
+}
+
+async function resolveSignedMediaMap(rows) {
+  const paths = [];
+  for (const row of rows) {
+    if (isStoragePath(row.image_url)) paths.push(row.image_url);
+    if (isStoragePath(row.audio_url)) paths.push(row.audio_url);
+  }
+  const uniquePaths = [...new Set(paths)];
+  if (uniquePaths.length === 0) return new Map();
+
+  const { data, error } = await supabase.storage
+    .from(MEDIA_BUCKET)
+    .createSignedUrls(uniquePaths, 3600);
+
+  const map = new Map();
+  if (!error && Array.isArray(data)) {
+    for (const item of data) {
+      if (item.path && item.signedUrl) {
+        map.set(item.path, item.signedUrl);
+      }
+    }
+  }
+  return map;
+}
+
+function mapDudaRow(row, mediaMap) {
+  const imageUrl = isStoragePath(row.image_url)
+    ? mediaMap.get(row.image_url) || ''
+    : row.image_url || '';
+  const audioUrl = isStoragePath(row.audio_url)
+    ? mediaMap.get(row.audio_url) || ''
+    : row.audio_url || '';
+
+  return {
+    id: row.id,
+    authorId: row.author_id,
+    authorName: row.author_name || 'Estudiante',
+    authorCourse: row.author_course || 'Sin curso',
+    subject: row.subject || 'General',
+    question: row.question || '',
+    imagePath: row.image_url || '',
+    imageDataUrl: imageUrl,
+    status: row.status === 'resuelta' ? 'resuelta' : 'pendiente',
+    createdAt: row.created_at,
+    resolvedAt: row.resolved_at || '',
+    tutorName: row.tutor_name || '',
+    tutorReplyText: row.tutor_reply_text || '',
+    audioPath: row.audio_url || '',
+    audioDataUrl: audioUrl,
+    audioDurationSec: row.audio_duration_sec || 0,
   };
-
-  safeWrite(USERS_KEY, [...users, newUser]);
-  safeWrite(SESSION_KEY, newUser.id);
-  return { ok: true, user: newUser };
 }
 
-export function logoutUser() {
-  localStorage.removeItem(SESSION_KEY);
+export async function getDoubts() {
+  if (!isSupabaseConfigured || !supabase) return [];
+  const { data, error } = await supabase
+    .from('dudas')
+    .select(
+      'id, author_id, author_name, author_course, subject, question, image_url, status, created_at, resolved_at, tutor_name, tutor_reply_text, audio_url, audio_duration_sec'
+    )
+    .order('created_at', { ascending: false });
+
+  if (error || !Array.isArray(data)) return [];
+  const mediaMap = await resolveSignedMediaMap(data);
+  return data.map((row) => mapDudaRow(row, mediaMap));
 }
 
-export function deleteCurrentAccount() {
-  const current = getSessionUser();
-  if (!current) return false;
-  const remainingUsers = getUsers().filter((u) => u.id !== current.id);
-  const remainingDoubts = getDoubts().filter((d) => d.authorId !== current.id);
-  safeWrite(USERS_KEY, remainingUsers);
-  safeWrite(DOUBTS_KEY, remainingDoubts);
-  localStorage.removeItem(SESSION_KEY);
-  return true;
+async function uploadMediaBlob({ userId, folder, blob, extension, contentType }) {
+  const client = requireSupabase();
+  const fileId =
+    typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const path = `${userId}/${folder}/${fileId}.${extension}`;
+
+  const { error } = await client.storage.from(MEDIA_BUCKET).upload(path, blob, {
+    contentType,
+    upsert: false,
+  });
+  if (error) {
+    throw error;
+  }
+  return path;
 }
 
-export function getDoubts() {
-  ensureSeedData();
-  const list = safeRead(DOUBTS_KEY, SEED_DOUBTS) || [];
-  return [...list].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-}
-
-export function createDoubt({ user, subject, question, imageDataUrl }) {
+export async function createDoubt({ user, subject, question, imageBlob, clientRequestId }) {
   const cleanQuestion = question.trim();
   if (!cleanQuestion) {
     return { ok: false, error: 'Describe brevemente tu duda antes de enviarla.' };
   }
-  const newDoubt = {
-    id: `d-${Date.now()}`,
-    authorId: user.id,
-    authorName: user.name,
-    authorCourse: user.course || 'Sin curso',
-    subject: subject.trim() || 'General',
-    question: cleanQuestion,
-    imageDataUrl: imageDataUrl || '',
-    status: 'pendiente',
-    createdAt: new Date().toISOString(),
-    resolvedAt: '',
-    tutorName: '',
-    tutorReplyText: '',
-    audioDataUrl: '',
-    audioDurationSec: 0,
-  };
-  const doubts = getDoubts();
-  const saved = safeWrite(DOUBTS_KEY, [newDoubt, ...doubts]);
-  if (!saved) {
+
+  try {
+    const client = requireSupabase();
+    let imagePath = '';
+    if (imageBlob) {
+      imagePath = await uploadMediaBlob({
+        userId: user.id,
+        folder: 'doubts',
+        blob: imageBlob,
+        extension: 'jpg',
+        contentType: 'image/jpeg',
+      });
+    }
+
+    const requestId =
+      clientRequestId ||
+      (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : null);
+
+    const { error } = await client.from('dudas').insert({
+      author_id: user.id,
+      subject: subject.trim() || 'General',
+      question: cleanQuestion,
+      image_url: imagePath,
+      client_request_id: requestId,
+    });
+
+    if (error) {
+      if (error.code === '23505') {
+        return { ok: true, deduplicated: true };
+      }
+      return {
+        ok: false,
+        error: 'No se pudo enviar la duda a Supabase. Verifica tu conexión e intenta de nuevo.',
+      };
+    }
+
+    return { ok: true };
+  } catch {
     return {
       ok: false,
-      error: 'El archivo adjunto es demasiado pesado para el navegador. Intenta con una imagen más liviana.',
+      error: 'No se pudo subir la imagen o guardar la duda. Intenta con una foto más liviana.',
     };
   }
-  return { ok: true, doubt: newDoubt };
 }
 
-export function resolveDoubt(doubtId, { tutorName, tutorReplyText, audioDataUrl, audioDurationSec }) {
+function getAudioExtension(mimeType = '') {
+  if (mimeType.includes('mp4')) return 'm4a';
+  if (mimeType.includes('ogg')) return 'ogg';
+  if (mimeType.includes('mpeg') || mimeType.includes('mp3')) return 'mp3';
+  if (mimeType.includes('wav')) return 'wav';
+  return 'webm';
+}
+
+export async function resolveDoubt(
+  doubtId,
+  { user, tutorName, tutorReplyText, audioBlob, existingAudioPath, audioDurationSec }
+) {
   const cleanReply = tutorReplyText.trim();
-  if (!cleanReply && !audioDataUrl) {
-    return { ok: false, error: 'Graba un audio corto o escribe una explicación para resolver la duda.' };
-  }
-  const doubts = getDoubts();
-  const updated = doubts.map((d) =>
-    d.id === doubtId
-      ? {
-          ...d,
-          status: 'resuelta',
-          resolvedAt: new Date().toISOString(),
-          tutorName,
-          tutorReplyText: cleanReply,
-          audioDataUrl: audioDataUrl || '',
-          audioDurationSec: audioDurationSec || 0,
-        }
-      : d
-  );
-  const saved = safeWrite(DOUBTS_KEY, updated);
-  if (!saved) {
+  if (!cleanReply && !audioBlob && !existingAudioPath) {
     return {
       ok: false,
-      error: 'El audio excede la capacidad local del navegador. Graba un audio más corto (máx. 60 s).',
+      error: 'Graba un audio corto o escribe una explicación para resolver la duda.',
     };
   }
-  return { ok: true };
+
+  try {
+    const client = requireSupabase();
+    let finalAudioPath = existingAudioPath || '';
+    if (audioBlob) {
+      const mimeType = audioBlob.type || 'audio/webm';
+      finalAudioPath = await uploadMediaBlob({
+        userId: user.id,
+        folder: 'replies',
+        blob: audioBlob,
+        extension: getAudioExtension(mimeType),
+        contentType: mimeType,
+      });
+    }
+
+    const { error } = await client
+      .from('dudas')
+      .update({
+        status: 'resuelta',
+        tutor_name: tutorName || user.name,
+        tutor_reply_text: cleanReply,
+        audio_url: finalAudioPath,
+        audio_duration_sec: audioDurationSec || 0,
+        resolved_at: new Date().toISOString(),
+      })
+      .eq('id', doubtId);
+
+    if (error) {
+      return { ok: false, error: 'No se pudo guardar la explicación en Supabase.' };
+    }
+
+    return { ok: true };
+  } catch {
+    return {
+      ok: false,
+      error: 'No se pudo subir el audio. Graba un clip más corto (máx. 3 MB).',
+    };
+  }
 }

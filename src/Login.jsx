@@ -19,10 +19,11 @@ export default function Login({ initialMode = 'login' }) {
   const [mode, setMode] = useState(modeFromQuery);
   const [infoMsg, setInfoMsg] = useState(
     searchParams.get('deleted') === '1'
-      ? 'Tu cuenta y todos tus datos han sido eliminados de la aplicación.'
+      ? 'Tu cuenta y sus datos han sido eliminados de la aplicación.'
       : ''
   );
   const [errorMsg, setErrorMsg] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Login fields
   const [email, setEmail] = useState('');
@@ -39,40 +40,59 @@ export default function Login({ initialMode = 'login' }) {
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
 
   useEffect(() => {
-    if (getSessionUser()) {
-      navigate('/panel', { replace: true });
-    }
+    let active = true;
+    getSessionUser().then((current) => {
+      if (active && current) {
+        navigate('/panel', { replace: true });
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [navigate]);
 
   useEffect(() => {
     setMode(modeFromQuery);
   }, [modeFromQuery]);
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg('');
     setInfoMsg('');
-    const res = loginWithCredentials(email, password);
-    if (!res.ok) {
-      setErrorMsg(res.error);
-      return;
+    setIsSubmitting(true);
+    try {
+      const res = await loginWithCredentials(email, password);
+      if (!res.ok) {
+        setErrorMsg(res.error);
+        return;
+      }
+      navigate('/panel');
+    } finally {
+      setIsSubmitting(false);
     }
-    navigate('/panel');
   };
 
-  const handleQuickDemo = (demoEmail) => {
+  const handleQuickDemo = async (demoEmail) => {
+    if (isSubmitting) return;
     setErrorMsg('');
     setInfoMsg('');
-    const res = loginQuickDemo(demoEmail);
-    if (!res.ok) {
-      setErrorMsg(res.error);
-      return;
+    setIsSubmitting(true);
+    try {
+      const res = await loginQuickDemo(demoEmail);
+      if (!res.ok) {
+        setErrorMsg(res.error);
+        return;
+      }
+      navigate('/panel');
+    } finally {
+      setIsSubmitting(false);
     }
-    navigate('/panel');
   };
 
-  const handleRegister = (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg('');
     setInfoMsg('');
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -80,26 +100,51 @@ export default function Login({ initialMode = 'login' }) {
       setErrorMsg('Ingresa un correo electrónico válido (por ejemplo: estudiante@ejemplo.com).');
       return;
     }
-    const res = registerUser({
-      name: regName,
-      email: regEmail,
-      password: regPassword,
-      role: regRole,
-      course: regCourse,
-      subject: regSubject,
-      acceptedPrivacy,
-    });
-    if (!res.ok) {
-      setErrorMsg(res.error);
-      return;
+    setIsSubmitting(true);
+    try {
+      const res = await registerUser({
+        name: regName,
+        email: regEmail,
+        password: regPassword,
+        role: regRole,
+        course: regCourse,
+        subject: regSubject,
+        acceptedPrivacy,
+      });
+      if (!res.ok) {
+        setErrorMsg(res.error);
+        return;
+      }
+      if (res.needsEmailConfirmation) {
+        setMode('login');
+        setEmail(regEmail.trim().toLowerCase());
+        setPassword('');
+        setInfoMsg(
+          '¡Cuenta creada! Revisa tu correo electrónico para confirmar tu cuenta y luego inicia sesión.'
+        );
+        return;
+      }
+      navigate('/panel');
+    } finally {
+      setIsSubmitting(false);
     }
-    navigate('/panel');
   };
 
-  const handleResetDemo = () => {
-    resetDemoData();
+  const handleResetDemo = async () => {
+    if (isSubmitting) return;
     setErrorMsg('');
-    setInfoMsg('Se restauraron los 3 usuarios de prueba (prueba1, prueba2 y prueba3) y sus consultas iniciales.');
+    setInfoMsg('');
+    setIsSubmitting(true);
+    try {
+      const res = await resetDemoData();
+      if (!res.ok) {
+        setErrorMsg(res.error);
+        return;
+      }
+      setInfoMsg('Se restauraron las consultas iniciales de prueba (prueba1, prueba2 y prueba3).');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -260,6 +305,7 @@ export default function Login({ initialMode = 'login' }) {
                       <button
                         key={u.id}
                         type="button"
+                        disabled={isSubmitting}
                         className="tly-demo-btn"
                         onClick={() => handleQuickDemo(u.email)}
                       >
@@ -306,7 +352,7 @@ export default function Login({ initialMode = 'login' }) {
                       id="login-email"
                       type="email"
                       autoComplete="email"
-                      placeholder="prueba1@ejemplo.com"
+                      placeholder="prueba1@tutly.com"
                       value={email}
                       onChange={(e) => { setEmail(e.target.value); if (errorMsg) setErrorMsg(''); }}
                       className="tly-input"
@@ -330,15 +376,17 @@ export default function Login({ initialMode = 'login' }) {
 
                   <button
                     type="submit"
+                    disabled={isSubmitting}
                     className="tly-btn-primary"
-                    style={{ width: '100%', padding: '12px', fontSize: '.94rem' }}
+                    style={{ width: '100%', padding: '12px', fontSize: '.94rem', opacity: isSubmitting ? 0.7 : 1 }}
                   >
-                    Iniciar Sesión
+                    {isSubmitting ? 'Ingresando...' : 'Iniciar Sesión'}
                   </button>
                 </form>
 
                 <button
                   type="button"
+                  disabled={isSubmitting}
                   onClick={handleResetDemo}
                   style={{
                     marginTop: '14px',
@@ -522,10 +570,11 @@ export default function Login({ initialMode = 'login' }) {
 
                 <button
                   type="submit"
+                  disabled={isSubmitting}
                   className="tly-btn-primary"
-                  style={{ width: '100%', padding: '12px', fontSize: '.94rem' }}
+                  style={{ width: '100%', padding: '12px', fontSize: '.94rem', opacity: isSubmitting ? 0.7 : 1 }}
                 >
-                  Crear cuenta y entrar
+                  {isSubmitting ? 'Creando cuenta...' : 'Crear cuenta y entrar'}
                 </button>
               </form>
             )}

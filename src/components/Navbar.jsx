@@ -1,13 +1,31 @@
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { getSessionUser, logoutUser } from '../data/demoStore';
+import { getSessionUser, logoutUser, subscribeAuthChange } from '../data/demoStore';
 
 export default function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
-  const user = getSessionUser();
+  const [user, setUser] = useState(null);
 
-  const handleLogout = () => {
-    logoutUser();
+  useEffect(() => {
+    let active = true;
+    const syncUser = async () => {
+      const current = await getSessionUser();
+      if (active) setUser(current);
+    };
+    syncUser();
+    const unsubscribe = subscribeAuthChange(() => {
+      syncUser();
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [location.pathname]);
+
+  const handleLogout = async () => {
+    await logoutUser();
+    setUser(null);
     navigate('/login');
   };
 
