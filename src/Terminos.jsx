@@ -22,57 +22,49 @@ const sections = [
 
 export default function Terminos() {
   return (
-    <div style={{ minHeight: '100vh', background: '#0a0a0a', color: '#e5e5e5', fontFamily: "'Inter', system-ui, sans-serif" }}>
+    <div style={{ minHeight: '100vh', background: 'var(--bg-paper)', color: 'var(--ink)' }}>
       <Navbar />
 
-      <main style={{ padding: 'clamp(36px, 6vw, 72px) clamp(16px, 5vw, 40px)' }}>
+      <main style={{ padding: 'clamp(36px, 6vw, 68px) clamp(16px, 5vw, 40px)' }}>
         <article style={{ maxWidth: '800px', margin: '0 auto' }}>
-          <Link to="/" style={{
-            display: 'inline-block',
-            marginBottom: '32px',
-            padding: '9px 16px',
-            border: '1px solid #333',
-            borderRadius: '8px',
-            color: '#a3a3a3',
-            textDecoration: 'none',
-            fontSize: '.84rem',
-          }}>
+          <Link
+            to="/"
+            className="tly-btn-secondary"
+            style={{ padding: '8px 16px', marginBottom: '32px', fontSize: '.84rem' }}
+          >
             &#8592; Volver al inicio
           </Link>
 
           <p style={{
-            color: '#6090ff',
-            fontSize: '.75rem',
+            color: 'var(--primary)',
+            fontSize: '.74rem',
             fontWeight: 700,
             letterSpacing: '.14em',
             textTransform: 'uppercase',
-            marginBottom: '10px',
+            marginBottom: '8px',
           }}>
             Documento legal · Versión beta
           </p>
           <h1 style={{
-            fontSize: 'clamp(1.8rem, 4vw, 2.5rem)',
+            fontSize: 'clamp(1.75rem, 4vw, 2.4rem)',
+            fontWeight: 800,
             lineHeight: 1.2,
-            marginBottom: '16px',
+            marginBottom: '14px',
+            color: 'var(--ink)',
           }}>
             Términos y Condiciones
           </h1>
-          <p style={{ color: '#a3a3a3', lineHeight: 1.7, marginBottom: '32px' }}>
+          <p style={{ color: 'var(--ink-muted)', lineHeight: 1.7, marginBottom: '28px' }}>
             Estas reglas describen el uso responsable de TUTLY como prototipo de apoyo académico.
           </p>
 
-          <div style={{ display: 'grid', gap: '14px', marginBottom: '32px' }}>
+          <div style={{ display: 'grid', gap: '12px', marginBottom: '28px' }}>
             {sections.map((section) => (
-              <section key={section.title} style={{
-                background: '#1a1a1a',
-                border: '1px solid #333',
-                borderRadius: '10px',
-                padding: '22px 24px',
-              }}>
-                <h2 style={{ fontSize: '1rem', marginBottom: '8px' }}>
+              <section key={section.title} className="tly-card" style={{ padding: '20px 24px' }}>
+                <h2 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '8px', color: 'var(--ink)' }}>
                   {section.title}
                 </h2>
-                <p style={{ color: '#a3a3a3', fontSize: '.9rem', lineHeight: 1.75 }}>
+                <p style={{ color: 'var(--ink-muted)', fontSize: '.9rem', lineHeight: 1.75 }}>
                   {section.text}
                 </p>
               </section>
@@ -80,16 +72,10 @@ export default function Terminos() {
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-            <Link to="/privacidad" style={{
-              padding: '9px 16px', borderRadius: '8px', border: '1px solid #333',
-              color: '#a3a3a3', textDecoration: 'none', fontSize: '.84rem',
-            }}>
+            <Link to="/privacidad" className="tly-btn-secondary" style={{ padding: '9px 16px', fontSize: '.84rem' }}>
               Ver Política de Privacidad
             </Link>
-            <Link to="/acerca" style={{
-              padding: '9px 16px', borderRadius: '8px', border: '1px solid #333',
-              color: '#a3a3a3', textDecoration: 'none', fontSize: '.84rem',
-            }}>
+            <Link to="/acerca" className="tly-btn-secondary" style={{ padding: '9px 16px', fontSize: '.84rem' }}>
               Acerca del proyecto
             </Link>
           </div>

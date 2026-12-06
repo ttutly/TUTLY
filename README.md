@@ -130,8 +130,7 @@ La aplicación aplica principio de minimización de datos (ver detalle en `/priv
 
 **Contacto de soporte del equipo:**
 - **Teléfono:** `0979232463`
-- **Correo del equipo:** `equipo@tutly.app`
-- **Privacidad:** `privacidad@tutly.app`
+- **Correo del equipo y privacidad:** `ttutly7@gmail.com`
 
 > Proyecto académico estudiantil de la carrera de Ingeniería de Sistemas de Información de la Pontificia Universidad Católica del Ecuador (PUCE), asignatura Emprendimiento Tecnológico, desarrollado con metodología de aprendizaje-servicio y con el apoyo de la Coordinación de Aprendizaje-Servicio. No es un producto oficial de la PUCE. Profesor tutor: Ing. Francisco Rodríguez, MsC · `frodriguez@puce.edu.ec`.
 

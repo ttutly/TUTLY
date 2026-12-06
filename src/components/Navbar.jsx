@@ -1,8 +1,6 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getSessionUser, logoutUser } from '../data/demoStore';
 
-const grad = 'linear-gradient(135deg, #2F5BEA 0%, #7c3aed 100%)';
-
 export default function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -13,16 +11,20 @@ export default function Navbar() {
     navigate('/login');
   };
 
-  const linkStyle = (path) => ({
-    padding: '7px 12px',
-    borderRadius: '8px',
-    color: location.pathname === path ? '#e5e5e5' : '#a3a3a3',
-    border: location.pathname === path ? '1px solid #2F5BEA' : '1px solid transparent',
-    textDecoration: 'none',
-    fontSize: '.8rem',
-    fontWeight: 500,
-    whiteSpace: 'nowrap',
-  });
+  const linkStyle = (path) => {
+    const active = location.pathname === path;
+    return {
+      padding: '7px 12px',
+      borderRadius: '8px',
+      color: active ? 'var(--primary)' : 'var(--ink-muted)',
+      background: active ? 'var(--primary-soft)' : 'transparent',
+      border: active ? '1px solid var(--primary-border)' : '1px solid transparent',
+      textDecoration: 'none',
+      fontSize: '.82rem',
+      fontWeight: active ? 700 : 500,
+      whiteSpace: 'nowrap',
+    };
+  };
 
   return (
     <nav
@@ -36,38 +38,59 @@ export default function Navbar() {
         justifyContent: 'space-between',
         gap: '10px',
         padding: '10px clamp(14px, 4vw, 56px)',
-        minHeight: '58px',
-        background: 'rgba(10,10,10,.94)',
-        backdropFilter: 'blur(16px)',
-        borderBottom: '1px solid #1f1f1f',
-        fontFamily: "'Inter', system-ui, sans-serif",
+        minHeight: '60px',
+        background: 'rgba(251, 249, 244, 0.94)',
+        backdropFilter: 'blur(12px)',
+        borderBottom: '1px solid var(--border)',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
         <Link
           to="/"
+          className="tly-display"
           style={{
-            fontWeight: 900,
-            fontSize: '.98rem',
-            letterSpacing: '.14em',
-            background: grad,
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            fontWeight: 800,
+            fontSize: '1.05rem',
+            letterSpacing: '.06em',
+            color: 'var(--primary)',
             textDecoration: 'none',
           }}
         >
+          <span
+            aria-hidden="true"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '28px',
+              height: '28px',
+              borderRadius: '8px',
+              background: 'var(--primary)',
+              color: '#FFFFFF',
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+              <path d="M8 7h8" />
+              <path d="M8 11h6" />
+            </svg>
+          </span>
           TUTLY
         </Link>
+
         <span
           style={{
-            padding: '3px 9px',
+            padding: '3px 10px',
             borderRadius: '999px',
-            background: 'rgba(245, 158, 11, 0.14)',
-            border: '1px solid rgba(245, 158, 11, 0.4)',
-            color: '#fbbf24',
-            fontSize: '.66rem',
+            background: 'var(--accent-soft)',
+            border: '1px solid var(--accent-border)',
+            color: 'var(--accent-ink)',
+            fontSize: '.67rem',
             fontWeight: 700,
-            letterSpacing: '.08em',
+            letterSpacing: '.06em',
             textTransform: 'uppercase',
             whiteSpace: 'nowrap',
           }}
@@ -87,15 +110,11 @@ export default function Navbar() {
           <>
             <Link
               to="/panel"
+              className="tly-btn-primary"
               style={{
                 padding: '7px 14px',
                 borderRadius: '8px',
-                background: grad,
-                color: '#fff',
-                textDecoration: 'none',
-                fontSize: '.8rem',
-                fontWeight: 600,
-                whiteSpace: 'nowrap',
+                fontSize: '.82rem',
               }}
             >
               Mi Panel
@@ -103,16 +122,11 @@ export default function Navbar() {
             <button
               type="button"
               onClick={handleLogout}
+              className="tly-btn-secondary"
               style={{
                 padding: '7px 12px',
                 borderRadius: '8px',
-                background: 'transparent',
-                border: '1px solid #333',
-                color: '#a3a3a3',
-                fontSize: '.78rem',
-                fontWeight: 500,
-                cursor: 'pointer',
-                fontFamily: "'Inter', system-ui, sans-serif",
+                fontSize: '.8rem',
               }}
             >
               Salir
@@ -121,15 +135,11 @@ export default function Navbar() {
         ) : (
           <Link
             to="/login"
+            className="tly-btn-primary"
             style={{
-              padding: '7px 14px',
+              padding: '8px 15px',
               borderRadius: '8px',
-              border: '1px solid #333',
-              color: '#e5e5e5',
-              textDecoration: 'none',
-              fontSize: '.8rem',
-              fontWeight: 600,
-              whiteSpace: 'nowrap',
+              fontSize: '.82rem',
             }}
           >
             Iniciar sesión

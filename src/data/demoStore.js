@@ -6,8 +6,8 @@ const USERS_KEY = 'tutly_beta_users_v1';
 const DOUBTS_KEY = 'tutly_beta_doubts_v1';
 const SESSION_KEY = 'tutly_beta_session_v1';
 
-export const TEAM_EMAIL = 'equipo@tutly.app';
-export const PRIVACY_EMAIL = 'privacidad@tutly.app';
+export const TEAM_EMAIL = 'ttutly7@gmail.com';
+export const PRIVACY_EMAIL = 'ttutly7@gmail.com';
 
 export const SEED_USERS = [
   {

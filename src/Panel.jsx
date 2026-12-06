@@ -34,7 +34,6 @@ function formatDate(iso) {
   }
 }
 
-// Reduce image weight so Android mobile photos upload fast and fit comfortably in local storage.
 function compressImageFile(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -76,6 +75,14 @@ function blobToDataUrl(blob) {
   });
 }
 
+function pickAudioMimeType() {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return '';
+  }
+  const candidates = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
+  return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || '';
+}
+
 export default function Panel() {
   const navigate = useNavigate();
   const [user, setUser] = useState(() => getSessionUser());
@@ -102,9 +109,11 @@ export default function Panel() {
   // Delete account confirmation
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
-  // Speech synthesis playback state for text-to-voice demo
+  // Speech synthesis playback state
   const [speakingId, setSpeakingId] = useState(null);
 
+  const imageInputRef = useRef(null);
+  const audioInputRef = useRef(null);
   const recorderRef = useRef(null);
   const streamRef = useRef(null);
   const timerRef = useRef(null);
@@ -136,6 +145,17 @@ export default function Panel() {
 
   const refreshDoubts = () => setDoubts(getDoubts());
 
+  const clearSelectedImage = () => {
+    setImageDataUrl('');
+    if (imageInputRef.current) imageInputRef.current.value = '';
+  };
+
+  const clearSelectedAudio = () => {
+    setAudioDataUrl('');
+    setAudioDuration(0);
+    if (audioInputRef.current) audioInputRef.current.value = '';
+  };
+
   const handleImageSelect = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -163,9 +183,20 @@ export default function Panel() {
       return;
     }
     setQuestion('');
-    setImageDataUrl('');
-    setStudentMsg('¡Duda enviada! Ya aparece en tu lista para que un tutor la responda.');
+    clearSelectedImage();
+    setStudentMsg('¡Duda enviada! Ya aparece en tu lista para que un docente la responda.');
     refreshDoubts();
+  };
+
+  const stopRecording = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (recorderRef.current && recorderRef.current.state === 'recording') {
+      recorderRef.current.stop();
+    }
+    setIsRecording(false);
   };
 
   const startRecording = async () => {
@@ -178,7 +209,10 @@ export default function Panel() {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
       chunksRef.current = [];
-      const recorder = new MediaRecorder(stream);
+      const supportedType = pickAudioMimeType();
+      const recorder = supportedType
+        ? new MediaRecorder(stream, { mimeType: supportedType })
+        : new MediaRecorder(stream);
       recorderRef.current = recorder;
 
       recorder.ondataavailable = (event) => {
@@ -188,7 +222,7 @@ export default function Panel() {
       };
 
       recorder.onstop = async () => {
-        const mimeType = recorder.mimeType || 'audio/webm';
+        const mimeType = recorder.mimeType || supportedType || 'audio/webm';
         const blob = new Blob(chunksRef.current, { type: mimeType });
         try {
           const dataUrl = await blobToDataUrl(blob);
@@ -203,30 +237,21 @@ export default function Panel() {
       recorder.start();
       setIsRecording(true);
       setRecordSeconds(0);
+      setAudioDuration(0);
       setAudioDataUrl('');
+
+      let elapsed = 0;
       timerRef.current = setInterval(() => {
-        setRecordSeconds((prev) => {
-          const next = prev + 1;
-          setAudioDuration(next);
-          if (next >= 60 && recorderRef.current && recorderRef.current.state === 'recording') {
-            recorderRef.current.stop();
-            setIsRecording(false);
-            clearInterval(timerRef.current);
-          }
-          return next;
-        });
+        elapsed += 1;
+        setRecordSeconds(elapsed);
+        setAudioDuration(elapsed);
+        if (elapsed >= 60) {
+          stopRecording();
+        }
       }, 1000);
     } catch {
-      setTutorErr('No se concedió permiso al micrófono. Puedes escribir la explicación o subir un audio.');
+      setTutorErr('No se concedió permiso al micrófono (o requiere HTTPS). Puedes escribir la explicación o subir un audio.');
     }
-  };
-
-  const stopRecording = () => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    if (recorderRef.current && recorderRef.current.state === 'recording') {
-      recorderRef.current.stop();
-    }
-    setIsRecording(false);
   };
 
   const handleAudioUpload = async (e) => {
@@ -250,6 +275,7 @@ export default function Panel() {
     e.preventDefault();
     setTutorErr('');
     setTutorMsg('');
+    if (isRecording) stopRecording();
     const res = resolveDoubt(doubtId, {
       tutorName: user.name,
       tutorReplyText: replyText,
@@ -262,8 +288,7 @@ export default function Panel() {
     }
     setActiveDoubtId(null);
     setReplyText('');
-    setAudioDataUrl('');
-    setAudioDuration(0);
+    clearSelectedAudio();
     setTutorMsg('Explicación enviada. El estudiante ya puede verla y escucharla.');
     refreshDoubts();
   };
@@ -294,40 +319,44 @@ export default function Panel() {
   const filteredTutorDoubts = doubts.filter((d) => (filter === 'todas' ? true : d.status === filter));
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0a0a0a', color: '#e5e5e5', fontFamily: "'Inter', system-ui, sans-serif" }}>
+    <div style={{ minHeight: '100vh', background: 'var(--bg-paper)', color: 'var(--ink)' }}>
       <Navbar />
 
-      <main style={{ maxWidth: '940px', margin: '0 auto', padding: 'clamp(24px, 4vw, 48px) 16px 64px' }}>
+      <main style={{ maxWidth: '920px', margin: '0 auto', padding: 'clamp(22px, 4vw, 44px) 16px 64px' }}>
 
         {/* User summary bar */}
-        <section style={{
-          background: '#1a1a1a',
-          border: '1px solid #333',
-          borderRadius: '14px',
-          padding: '18px 20px',
-          marginBottom: '20px',
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-        }}>
+        <section
+          className="tly-card"
+          style={{
+            padding: '18px 20px',
+            marginBottom: '20px',
+            borderLeft: '4px solid var(--primary)',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+          }}
+        >
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '4px' }}>
-              <h1 style={{ fontSize: '1.15rem', fontWeight: 800 }}>{user.name}</h1>
-              <span style={{
-                padding: '2px 9px',
-                borderRadius: '999px',
-                fontSize: '.68rem',
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                background: user.role === 'docente' ? 'rgba(124,58,237,.2)' : 'rgba(47,91,234,.2)',
-                color: user.role === 'docente' ? '#c4b5fd' : '#93c5fd',
-              }}>
+              <h1 style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--ink)' }}>{user.name}</h1>
+              <span
+                style={{
+                  padding: '2px 10px',
+                  borderRadius: '999px',
+                  fontSize: '.69rem',
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  background: user.role === 'docente' ? 'var(--accent-soft)' : 'var(--primary-soft)',
+                  color: user.role === 'docente' ? 'var(--accent-ink)' : 'var(--primary)',
+                  border: user.role === 'docente' ? '1px solid var(--accent-border)' : '1px solid var(--primary-border)',
+                }}
+              >
                 {user.role === 'docente' ? 'Docente / Tutor' : 'Estudiante'}
               </span>
             </div>
-            <p style={{ fontSize: '.82rem', color: '#a3a3a3' }}>
+            <p style={{ fontSize: '.84rem', color: 'var(--ink-muted)' }}>
               {user.role === 'docente' ? `Materia: ${user.subject}` : `Curso: ${user.course}`} · {user.email}
             </p>
           </div>
@@ -338,10 +367,10 @@ export default function Panel() {
             style={{
               padding: '8px 14px',
               borderRadius: '8px',
-              background: 'rgba(239,68,68,.08)',
-              border: '1px solid rgba(239,68,68,.35)',
-              color: '#fca5a5',
-              fontSize: '.78rem',
+              background: 'var(--danger-soft)',
+              border: '1px solid var(--danger-border)',
+              color: 'var(--danger)',
+              fontSize: '.79rem',
               fontWeight: 600,
               cursor: 'pointer',
               fontFamily: "'Inter', sans-serif",
@@ -353,17 +382,19 @@ export default function Panel() {
 
         {/* Delete confirmation panel */}
         {showDeleteConfirm && (
-          <section style={{
-            background: '#1f1010',
-            border: '1px solid rgba(239,68,68,.45)',
-            borderRadius: '12px',
-            padding: '18px 20px',
-            marginBottom: '20px',
-          }}>
-            <h2 style={{ fontSize: '.96rem', fontWeight: 700, color: '#fecaca', marginBottom: '6px' }}>
+          <section
+            style={{
+              background: 'var(--danger-soft)',
+              border: '1px solid var(--danger-border)',
+              borderRadius: '12px',
+              padding: '18px 20px',
+              marginBottom: '20px',
+            }}
+          >
+            <h2 style={{ fontSize: '.98rem', fontWeight: 700, color: '#991B1B', marginBottom: '6px' }}>
               ¿Seguro que deseas borrar tu cuenta y todos tus datos?
             </h2>
-            <p style={{ fontSize: '.84rem', color: '#fca5a5', lineHeight: 1.6, marginBottom: '14px' }}>
+            <p style={{ fontSize: '.85rem', color: '#7F1D1D', lineHeight: 1.6, marginBottom: '14px' }}>
               Esta acción eliminará tu perfil, tu sesión y todas las dudas o imágenes que hayas publicado en esta aplicación.
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
@@ -374,9 +405,9 @@ export default function Panel() {
                   padding: '9px 16px',
                   borderRadius: '8px',
                   border: 'none',
-                  background: '#dc2626',
+                  background: 'var(--danger)',
                   color: '#fff',
-                  fontSize: '.82rem',
+                  fontSize: '.83rem',
                   fontWeight: 700,
                   cursor: 'pointer',
                   fontFamily: "'Inter', sans-serif",
@@ -387,17 +418,8 @@ export default function Panel() {
               <button
                 type="button"
                 onClick={() => setShowDeleteConfirm(false)}
-                style={{
-                  padding: '9px 16px',
-                  borderRadius: '8px',
-                  border: '1px solid #444',
-                  background: 'transparent',
-                  color: '#e5e5e5',
-                  fontSize: '.82rem',
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  fontFamily: "'Inter', sans-serif",
-                }}
+                className="tly-btn-secondary"
+                style={{ padding: '9px 16px', fontSize: '.83rem' }}
               >
                 Cancelar
               </button>
@@ -409,56 +431,43 @@ export default function Panel() {
         {user.role === 'estudiante' ? (
           <div style={{ display: 'grid', gap: '24px' }}>
             {/* New Doubt Form */}
-            <section style={{
-              background: '#1a1a1a',
-              border: '1px solid #333',
-              borderRadius: '14px',
-              padding: '22px 20px',
-            }}>
-              <h2 style={{ fontSize: '1.05rem', fontWeight: 700, marginBottom: '10px' }}>
+            <section className="tly-card" style={{ padding: '22px 20px' }}>
+              <h2 style={{ fontSize: '1.08rem', fontWeight: 800, marginBottom: '10px', color: 'var(--ink)' }}>
                 Enviar una nueva duda
               </h2>
 
-              {/* Privacy & No-AI notice right where user writes */}
-              <div style={{
-                background: 'rgba(47,91,234,.08)',
-                border: '1px solid rgba(47,91,234,.25)',
-                borderRadius: '9px',
-                padding: '10px 13px',
-                marginBottom: '14px',
-                fontSize: '.79rem',
-                color: '#bfdbfe',
-                lineHeight: 1.55,
-              }}>
-                Aviso al escribir: no incluyas nombres reales, cédula, notas reales ni datos de salud. En esta versión beta tu consulta es atendida por un tutor de prueba y no se envía a servicios de IA.
+              <div
+                style={{
+                  background: 'var(--primary-soft)',
+                  border: '1px solid var(--primary-border)',
+                  borderRadius: '9px',
+                  padding: '10px 13px',
+                  marginBottom: '14px',
+                  fontSize: '.8rem',
+                  color: 'var(--primary-hover)',
+                  lineHeight: 1.55,
+                }}
+              >
+                Aviso al escribir: no incluyas nombres reales, cédula, notas reales ni datos de salud. En esta versión beta tu consulta es atendida por un docente de prueba y no se envía a servicios de IA.
               </div>
 
               {studentErr && (
-                <p style={{ marginBottom: '12px', color: '#fca5a5', fontSize: '.83rem' }}>{studentErr}</p>
+                <p style={{ marginBottom: '12px', color: 'var(--danger)', fontSize: '.84rem', fontWeight: 500 }}>{studentErr}</p>
               )}
               {studentMsg && (
-                <p style={{ marginBottom: '12px', color: '#86efac', fontSize: '.83rem' }}>{studentMsg}</p>
+                <p style={{ marginBottom: '12px', color: 'var(--success)', fontSize: '.84rem', fontWeight: 600 }}>{studentMsg}</p>
               )}
 
               <form onSubmit={handleCreateDoubt} style={{ display: 'grid', gap: '14px' }}>
                 <div>
-                  <label htmlFor="doubt-subject" style={{ display: 'block', fontSize: '.8rem', fontWeight: 600, color: '#a3a3a3', marginBottom: '6px' }}>
+                  <label htmlFor="doubt-subject" style={{ display: 'block', fontSize: '.82rem', fontWeight: 600, color: 'var(--ink)', marginBottom: '6px' }}>
                     Materia
                   </label>
                   <select
                     id="doubt-subject"
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '11px 12px',
-                      background: '#0f0f0f',
-                      border: '1px solid #2a2a2a',
-                      borderRadius: '9px',
-                      color: '#e5e5e5',
-                      fontSize: '.9rem',
-                      fontFamily: "'Inter', sans-serif",
-                    }}
+                    className="tly-input"
                   >
                     {SUBJECT_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>{opt}</option>
@@ -467,7 +476,7 @@ export default function Panel() {
                 </div>
 
                 <div>
-                  <label htmlFor="doubt-question" style={{ display: 'block', fontSize: '.8rem', fontWeight: 600, color: '#a3a3a3', marginBottom: '6px' }}>
+                  <label htmlFor="doubt-question" style={{ display: 'block', fontSize: '.82rem', fontWeight: 600, color: 'var(--ink)', marginBottom: '6px' }}>
                     ¿En qué paso te quedaste bloqueado?
                   </label>
                   <textarea
@@ -476,48 +485,41 @@ export default function Panel() {
                     placeholder="Ejemplo: En la ecuación 2x + 5 = 17, ¿por qué el 5 pasa restando al otro lado?"
                     value={question}
                     onChange={(e) => setQuestion(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      background: '#0f0f0f',
-                      border: '1px solid #2a2a2a',
-                      borderRadius: '9px',
-                      color: '#e5e5e5',
-                      fontSize: '.9rem',
-                      fontFamily: "'Inter', sans-serif",
-                      resize: 'vertical',
-                    }}
+                    className="tly-input"
+                    style={{ resize: 'vertical' }}
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="doubt-image" style={{ display: 'block', fontSize: '.8rem', fontWeight: 600, color: '#a3a3a3', marginBottom: '6px' }}>
-                    Foto del ejercicio (opcional)
+                  <label htmlFor="doubt-image" style={{ display: 'block', fontSize: '.82rem', fontWeight: 600, color: 'var(--ink)', marginBottom: '6px' }}>
+                    Foto del cuaderno o ejercicio (opcional)
                   </label>
                   <input
+                    ref={imageInputRef}
                     id="doubt-image"
                     type="file"
                     accept="image/*"
                     onChange={handleImageSelect}
-                    style={{ fontSize: '.82rem', color: '#a3a3a3', maxWidth: '100%' }}
+                    style={{ fontSize: '.84rem', color: 'var(--ink-muted)', maxWidth: '100%' }}
                   />
                   {imageDataUrl && (
                     <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                       <img
                         src={imageDataUrl}
                         alt="Vista previa del ejercicio"
-                        style={{ maxHeight: '110px', borderRadius: '8px', border: '1px solid #333' }}
+                        style={{ maxHeight: '110px', borderRadius: '8px', border: '1px solid var(--border)' }}
                       />
                       <button
                         type="button"
-                        onClick={() => setImageDataUrl('')}
+                        onClick={clearSelectedImage}
                         style={{
                           padding: '6px 10px',
                           borderRadius: '7px',
-                          border: '1px solid #333',
-                          background: 'transparent',
-                          color: '#fca5a5',
-                          fontSize: '.76rem',
+                          border: '1px solid var(--danger-border)',
+                          background: 'var(--danger-soft)',
+                          color: 'var(--danger)',
+                          fontSize: '.77rem',
+                          fontWeight: 600,
                           cursor: 'pointer',
                         }}
                       >
@@ -529,17 +531,8 @@ export default function Panel() {
 
                 <button
                   type="submit"
-                  style={{
-                    padding: '12px 20px',
-                    borderRadius: '9px',
-                    border: 'none',
-                    background: 'linear-gradient(135deg, #2F5BEA 0%, #7c3aed 100%)',
-                    color: '#fff',
-                    fontWeight: 700,
-                    fontSize: '.92rem',
-                    cursor: 'pointer',
-                    fontFamily: "'Inter', sans-serif",
-                  }}
+                  className="tly-btn-primary"
+                  style={{ padding: '12px 20px', fontSize: '.93rem' }}
                 >
                   Enviar duda al tutor
                 </button>
@@ -548,47 +541,39 @@ export default function Panel() {
 
             {/* Student Doubt History */}
             <section>
-              <h2 style={{ fontSize: '1.05rem', fontWeight: 700, marginBottom: '12px' }}>
+              <h2 style={{ fontSize: '1.08rem', fontWeight: 800, marginBottom: '12px', color: 'var(--ink)' }}>
                 Mis dudas ({myDoubts.length})
               </h2>
 
               {myDoubts.length === 0 ? (
-                <div style={{
-                  background: '#1a1a1a', border: '1px solid #333', borderRadius: '12px',
-                  padding: '24px', textAlign: 'center', color: '#a3a3a3', fontSize: '.88rem',
-                }}>
+                <div className="tly-card" style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '.88rem' }}>
                   Aún no has enviado dudas. Escribe una arriba para probar el flujo completo.
                 </div>
               ) : (
                 <div style={{ display: 'grid', gap: '12px' }}>
                   {myDoubts.map((d) => (
-                    <article
-                      key={d.id}
-                      style={{
-                        background: '#1a1a1a',
-                        border: '1px solid #333',
-                        borderRadius: '12px',
-                        padding: '18px 20px',
-                      }}
-                    >
+                    <article key={d.id} className="tly-card" style={{ padding: '18px 20px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
-                        <span style={{ fontSize: '.78rem', fontWeight: 700, color: '#6090ff' }}>
+                        <span style={{ fontSize: '.8rem', fontWeight: 700, color: 'var(--primary)' }}>
                           {d.subject} · {formatDate(d.createdAt)}
                         </span>
-                        <span style={{
-                          padding: '3px 10px',
-                          borderRadius: '999px',
-                          fontSize: '.7rem',
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          background: d.status === 'resuelta' ? 'rgba(34,197,94,.16)' : 'rgba(245,158,11,.15)',
-                          color: d.status === 'resuelta' ? '#86efac' : '#fbbf24',
-                        }}>
+                        <span
+                          style={{
+                            padding: '3px 10px',
+                            borderRadius: '999px',
+                            fontSize: '.7rem',
+                            fontWeight: 700,
+                            textTransform: 'uppercase',
+                            background: d.status === 'resuelta' ? 'var(--success-soft)' : 'var(--accent-soft)',
+                            color: d.status === 'resuelta' ? 'var(--success)' : 'var(--accent-ink)',
+                            border: d.status === 'resuelta' ? '1px solid var(--success-border)' : '1px solid var(--accent-border)',
+                          }}
+                        >
                           {d.status === 'resuelta' ? 'Resuelta' : 'Pendiente de tutor'}
                         </span>
                       </div>
 
-                      <p style={{ fontSize: '.92rem', color: '#e5e5e5', lineHeight: 1.65, marginBottom: '10px' }}>
+                      <p style={{ fontSize: '.93rem', color: 'var(--ink)', lineHeight: 1.65, marginBottom: '10px' }}>
                         {d.question}
                       </p>
 
@@ -596,19 +581,21 @@ export default function Panel() {
                         <img
                           src={d.imageDataUrl}
                           alt="Adjunto de la duda"
-                          style={{ maxWidth: '100%', maxHeight: '220px', borderRadius: '8px', border: '1px solid #2a2a2a', marginBottom: '12px' }}
+                          style={{ maxWidth: '100%', maxHeight: '220px', borderRadius: '8px', border: '1px solid var(--border)', marginBottom: '12px' }}
                         />
                       )}
 
                       {d.status === 'resuelta' && (
-                        <div style={{
-                          marginTop: '10px',
-                          background: '#101914',
-                          border: '1px solid #1f4d2e',
-                          borderRadius: '10px',
-                          padding: '14px 16px',
-                        }}>
-                          <p style={{ fontSize: '.76rem', fontWeight: 700, color: '#86efac', marginBottom: '8px' }}>
+                        <div
+                          style={{
+                            marginTop: '10px',
+                            background: 'var(--success-soft)',
+                            border: '1px solid var(--success-border)',
+                            borderRadius: '10px',
+                            padding: '14px 16px',
+                          }}
+                        >
+                          <p style={{ fontSize: '.78rem', fontWeight: 700, color: 'var(--success)', marginBottom: '8px' }}>
                             Explicación de {d.tutorName} ({formatDate(d.resolvedAt)})
                           </p>
 
@@ -617,7 +604,7 @@ export default function Panel() {
                           )}
 
                           {d.tutorReplyText && (
-                            <p style={{ fontSize: '.88rem', color: '#e5e5e5', lineHeight: 1.65, marginBottom: '10px' }}>
+                            <p style={{ fontSize: '.9rem', color: 'var(--ink)', lineHeight: 1.65, marginBottom: '10px' }}>
                               {d.tutorReplyText}
                             </p>
                           )}
@@ -629,11 +616,11 @@ export default function Panel() {
                               style={{
                                 padding: '7px 12px',
                                 borderRadius: '7px',
-                                border: '1px solid #2f6b43',
-                                background: 'rgba(34,197,94,.12)',
-                                color: '#86efac',
-                                fontSize: '.78rem',
-                                fontWeight: 600,
+                                border: '1px solid var(--success-border)',
+                                background: '#FFFFFF',
+                                color: 'var(--success)',
+                                fontSize: '.79rem',
+                                fontWeight: 700,
                                 cursor: 'pointer',
                                 fontFamily: "'Inter', sans-serif",
                               }}
@@ -653,7 +640,7 @@ export default function Panel() {
           /* ════════════════════════ DOCENTE / TUTOR VIEW ════════════════════════ */
           <div style={{ display: 'grid', gap: '18px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-              <h2 style={{ fontSize: '1.08rem', fontWeight: 700 }}>
+              <h2 style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--ink)' }}>
                 Bandeja de consultas estudiantiles
               </h2>
 
@@ -668,13 +655,13 @@ export default function Panel() {
                     type="button"
                     onClick={() => setFilter(tab.id)}
                     style={{
-                      padding: '7px 13px',
+                      padding: '7px 14px',
                       borderRadius: '8px',
-                      border: filter === tab.id ? '1px solid #2F5BEA' : '1px solid #333',
-                      background: filter === tab.id ? 'rgba(47,91,234,.18)' : '#141414',
-                      color: filter === tab.id ? '#fff' : '#a3a3a3',
-                      fontSize: '.8rem',
-                      fontWeight: 600,
+                      border: filter === tab.id ? '1px solid var(--primary)' : '1px solid var(--border-strong)',
+                      background: filter === tab.id ? 'var(--primary-soft)' : 'var(--surface)',
+                      color: filter === tab.id ? 'var(--primary)' : 'var(--ink-muted)',
+                      fontSize: '.82rem',
+                      fontWeight: 700,
                       cursor: 'pointer',
                       fontFamily: "'Inter', sans-serif",
                     }}
@@ -686,19 +673,23 @@ export default function Panel() {
             </div>
 
             {tutorMsg && (
-              <div style={{
-                background: 'rgba(34,197,94,.1)', border: '1px solid rgba(34,197,94,.3)',
-                borderRadius: '9px', padding: '10px 14px', fontSize: '.84rem', color: '#86efac',
-              }}>
+              <div
+                style={{
+                  background: 'var(--success-soft)',
+                  border: '1px solid var(--success-border)',
+                  borderRadius: '9px',
+                  padding: '10px 14px',
+                  fontSize: '.85rem',
+                  color: 'var(--success)',
+                  fontWeight: 600,
+                }}
+              >
                 {tutorMsg}
               </div>
             )}
 
             {filteredTutorDoubts.length === 0 ? (
-              <div style={{
-                background: '#1a1a1a', border: '1px solid #333', borderRadius: '12px',
-                padding: '28px', textAlign: 'center', color: '#a3a3a3', fontSize: '.88rem',
-              }}>
+              <div className="tly-card" style={{ padding: '28px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '.88rem' }}>
                 No hay dudas en esta categoría por ahora.
               </div>
             ) : (
@@ -706,33 +697,28 @@ export default function Panel() {
                 {filteredTutorDoubts.map((d) => {
                   const isReplying = activeDoubtId === d.id;
                   return (
-                    <article
-                      key={d.id}
-                      style={{
-                        background: '#1a1a1a',
-                        border: '1px solid #333',
-                        borderRadius: '12px',
-                        padding: '18px 20px',
-                      }}
-                    >
+                    <article key={d.id} className="tly-card" style={{ padding: '18px 20px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
-                        <div style={{ fontSize: '.8rem', color: '#a3a3a3' }}>
-                          <strong style={{ color: '#6090ff' }}>{d.subject}</strong> · {d.authorName} ({d.authorCourse}) · {formatDate(d.createdAt)}
+                        <div style={{ fontSize: '.81rem', color: 'var(--ink-muted)' }}>
+                          <strong style={{ color: 'var(--primary)' }}>{d.subject}</strong> · {d.authorName} ({d.authorCourse}) · {formatDate(d.createdAt)}
                         </div>
-                        <span style={{
-                          padding: '3px 10px',
-                          borderRadius: '999px',
-                          fontSize: '.7rem',
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          background: d.status === 'resuelta' ? 'rgba(34,197,94,.16)' : 'rgba(245,158,11,.15)',
-                          color: d.status === 'resuelta' ? '#86efac' : '#fbbf24',
-                        }}>
+                        <span
+                          style={{
+                            padding: '3px 10px',
+                            borderRadius: '999px',
+                            fontSize: '.7rem',
+                            fontWeight: 700,
+                            textTransform: 'uppercase',
+                            background: d.status === 'resuelta' ? 'var(--success-soft)' : 'var(--accent-soft)',
+                            color: d.status === 'resuelta' ? 'var(--success)' : 'var(--accent-ink)',
+                            border: d.status === 'resuelta' ? '1px solid var(--success-border)' : '1px solid var(--accent-border)',
+                          }}
+                        >
                           {d.status === 'resuelta' ? 'Resuelta' : 'Pendiente'}
                         </span>
                       </div>
 
-                      <p style={{ fontSize: '.93rem', color: '#e5e5e5', lineHeight: 1.65, marginBottom: '12px' }}>
+                      <p style={{ fontSize: '.94rem', color: 'var(--ink)', lineHeight: 1.65, marginBottom: '12px' }}>
                         {d.question}
                       </p>
 
@@ -740,26 +726,28 @@ export default function Panel() {
                         <img
                           src={d.imageDataUrl}
                           alt="Imagen enviada por estudiante"
-                          style={{ maxWidth: '100%', maxHeight: '240px', borderRadius: '8px', border: '1px solid #2a2a2a', marginBottom: '12px' }}
+                          style={{ maxWidth: '100%', maxHeight: '240px', borderRadius: '8px', border: '1px solid var(--border)', marginBottom: '12px' }}
                         />
                       )}
 
                       {d.status === 'resuelta' && !isReplying && (
-                        <div style={{
-                          background: '#101914',
-                          border: '1px solid #1f4d2e',
-                          borderRadius: '10px',
-                          padding: '12px 14px',
-                          marginBottom: '10px',
-                        }}>
-                          <p style={{ fontSize: '.75rem', fontWeight: 700, color: '#86efac', marginBottom: '6px' }}>
+                        <div
+                          style={{
+                            background: 'var(--success-soft)',
+                            border: '1px solid var(--success-border)',
+                            borderRadius: '10px',
+                            padding: '12px 14px',
+                            marginBottom: '10px',
+                          }}
+                        >
+                          <p style={{ fontSize: '.76rem', fontWeight: 700, color: 'var(--success)', marginBottom: '6px' }}>
                             Respondida por {d.tutorName}
                           </p>
                           {d.audioDataUrl && (
                             <audio controls src={d.audioDataUrl} style={{ width: '100%', marginBottom: '8px' }} />
                           )}
                           {d.tutorReplyText && (
-                            <p style={{ fontSize: '.86rem', color: '#d4d4d4', lineHeight: 1.6 }}>
+                            <p style={{ fontSize: '.88rem', color: 'var(--ink)', lineHeight: 1.6 }}>
                               {d.tutorReplyText}
                             </p>
                           )}
@@ -770,6 +758,7 @@ export default function Panel() {
                         <button
                           type="button"
                           onClick={() => {
+                            if (isRecording) stopRecording();
                             setActiveDoubtId(d.id);
                             setReplyText(d.tutorReplyText || '');
                             setAudioDataUrl(d.audioDataUrl || '');
@@ -777,17 +766,8 @@ export default function Panel() {
                             setTutorErr('');
                             setTutorMsg('');
                           }}
-                          style={{
-                            padding: '9px 16px',
-                            borderRadius: '8px',
-                            border: 'none',
-                            background: 'linear-gradient(135deg, #2F5BEA 0%, #7c3aed 100%)',
-                            color: '#fff',
-                            fontSize: '.84rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            fontFamily: "'Inter', sans-serif",
-                          }}
+                          className="tly-btn-primary"
+                          style={{ padding: '9px 16px', fontSize: '.84rem' }}
                         >
                           {d.status === 'resuelta' ? 'Editar explicación' : 'Responder con audio o texto'}
                         </button>
@@ -797,26 +777,28 @@ export default function Panel() {
                           style={{
                             marginTop: '10px',
                             padding: '16px',
-                            background: '#111',
-                            border: '1px solid #2d2d2d',
+                            background: 'var(--surface-soft)',
+                            border: '1px solid var(--border)',
                             borderRadius: '10px',
                             display: 'grid',
                             gap: '12px',
                           }}
                         >
-                          <div style={{
-                            background: 'rgba(47,91,234,.08)',
-                            border: '1px solid rgba(47,91,234,.25)',
-                            borderRadius: '8px',
-                            padding: '9px 11px',
-                            fontSize: '.77rem',
-                            color: '#bfdbfe',
-                            lineHeight: 1.5,
-                          }}>
+                          <div
+                            style={{
+                              background: 'var(--primary-soft)',
+                              border: '1px solid var(--primary-border)',
+                              borderRadius: '8px',
+                              padding: '9px 11px',
+                              fontSize: '.78rem',
+                              color: 'var(--primary-hover)',
+                              lineHeight: 1.5,
+                            }}
+                          >
                             Aviso al escribir: no incluyas datos personales ni información sensible. Esta explicación no se envía a servicios externos de IA.
                           </div>
 
-                          {tutorErr && <p style={{ color: '#fca5a5', fontSize: '.82rem' }}>{tutorErr}</p>}
+                          {tutorErr && <p style={{ color: 'var(--danger)', fontSize: '.83rem', fontWeight: 500 }}>{tutorErr}</p>}
 
                           {/* Audio recording controls */}
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
@@ -824,16 +806,12 @@ export default function Panel() {
                               <button
                                 type="button"
                                 onClick={startRecording}
+                                className="tly-btn-secondary"
                                 style={{
                                   padding: '8px 14px',
-                                  borderRadius: '8px',
-                                  border: '1px solid #2F5BEA',
-                                  background: 'rgba(47,91,234,.15)',
-                                  color: '#93c5fd',
                                   fontSize: '.82rem',
-                                  fontWeight: 600,
-                                  cursor: 'pointer',
-                                  fontFamily: "'Inter', sans-serif",
+                                  borderColor: 'var(--primary)',
+                                  color: 'var(--primary)',
                                 }}
                               >
                                 Grabar audio corto (micrófono)
@@ -846,7 +824,7 @@ export default function Panel() {
                                   padding: '8px 14px',
                                   borderRadius: '8px',
                                   border: 'none',
-                                  background: '#dc2626',
+                                  background: 'var(--danger)',
                                   color: '#fff',
                                   fontSize: '.82rem',
                                   fontWeight: 700,
@@ -858,9 +836,15 @@ export default function Panel() {
                               </button>
                             )}
 
-                            <label style={{ fontSize: '.78rem', color: '#a3a3a3', cursor: 'pointer' }}>
+                            <label style={{ fontSize: '.79rem', color: 'var(--ink-muted)', cursor: 'pointer' }}>
                               o subir audio:{' '}
-                              <input type="file" accept="audio/*" onChange={handleAudioUpload} style={{ fontSize: '.76rem' }} />
+                              <input
+                                ref={audioInputRef}
+                                type="file"
+                                accept="audio/*"
+                                onChange={handleAudioUpload}
+                                style={{ fontSize: '.77rem' }}
+                              />
                             </label>
                           </div>
 
@@ -869,15 +853,16 @@ export default function Panel() {
                               <audio controls src={audioDataUrl} style={{ width: '100%' }} />
                               <button
                                 type="button"
-                                onClick={() => { setAudioDataUrl(''); setAudioDuration(0); }}
+                                onClick={clearSelectedAudio}
                                 style={{
                                   justifySelf: 'start',
                                   padding: '4px 10px',
                                   borderRadius: '6px',
-                                  border: '1px solid #333',
-                                  background: 'transparent',
-                                  color: '#fca5a5',
-                                  fontSize: '.74rem',
+                                  border: '1px solid var(--danger-border)',
+                                  background: 'var(--danger-soft)',
+                                  color: 'var(--danger)',
+                                  fontSize: '.75rem',
+                                  fontWeight: 600,
                                   cursor: 'pointer',
                                 }}
                               >
@@ -887,7 +872,7 @@ export default function Panel() {
                           )}
 
                           <div>
-                            <label htmlFor={`reply-${d.id}`} style={{ display: 'block', fontSize: '.8rem', fontWeight: 600, color: '#a3a3a3', marginBottom: '6px' }}>
+                            <label htmlFor={`reply-${d.id}`} style={{ display: 'block', fontSize: '.82rem', fontWeight: 600, color: 'var(--ink)', marginBottom: '6px' }}>
                               Resumen o guía paso a paso
                             </label>
                             <textarea
@@ -896,17 +881,8 @@ export default function Panel() {
                               placeholder="Explica el porqué del primer paso para que el estudiante pueda continuar..."
                               value={replyText}
                               onChange={(e) => setReplyText(e.target.value)}
-                              style={{
-                                width: '100%',
-                                padding: '10px 12px',
-                                background: '#0a0a0a',
-                                border: '1px solid #2a2a2a',
-                                borderRadius: '8px',
-                                color: '#e5e5e5',
-                                fontSize: '.88rem',
-                                fontFamily: "'Inter', sans-serif",
-                                resize: 'vertical',
-                              }}
+                              className="tly-input"
+                              style={{ resize: 'vertical' }}
                             />
                           </div>
 
@@ -917,9 +893,9 @@ export default function Panel() {
                                 padding: '9px 18px',
                                 borderRadius: '8px',
                                 border: 'none',
-                                background: 'linear-gradient(135deg, #16a34a, #22c55e)',
+                                background: 'var(--success)',
                                 color: '#fff',
-                                fontSize: '.84rem',
+                                fontSize: '.85rem',
                                 fontWeight: 700,
                                 cursor: 'pointer',
                                 fontFamily: "'Inter', sans-serif",
@@ -933,16 +909,8 @@ export default function Panel() {
                                 if (isRecording) stopRecording();
                                 setActiveDoubtId(null);
                               }}
-                              style={{
-                                padding: '9px 14px',
-                                borderRadius: '8px',
-                                border: '1px solid #333',
-                                background: 'transparent',
-                                color: '#a3a3a3',
-                                fontSize: '.84rem',
-                                cursor: 'pointer',
-                                fontFamily: "'Inter', sans-serif",
-                              }}
+                              className="tly-btn-secondary"
+                              style={{ padding: '9px 14px', fontSize: '.85rem' }}
                             >
                               Cancelar
                             </button>
@@ -957,12 +925,12 @@ export default function Panel() {
           </div>
         )}
 
-        <div style={{ marginTop: '36px', textAlign: 'center', fontSize: '.78rem', color: '#737373' }}>
-          <Link to="/acerca" style={{ color: '#a3a3a3', textDecoration: 'underline' }}>Acerca de TUTLY</Link>
+        <div style={{ marginTop: '36px', textAlign: 'center', fontSize: '.78rem', color: 'var(--ink-muted)' }}>
+          <Link to="/acerca" className="tly-foot-a" style={{ textDecoration: 'underline' }}>Acerca de TUTLY</Link>
           {' · '}
-          <Link to="/privacidad" style={{ color: '#a3a3a3', textDecoration: 'underline' }}>Política de Privacidad</Link>
+          <Link to="/privacidad" className="tly-foot-a" style={{ textDecoration: 'underline' }}>Política de Privacidad</Link>
           {' · '}
-          <Link to="/terminos" style={{ color: '#a3a3a3', textDecoration: 'underline' }}>Términos y Condiciones</Link>
+          <Link to="/terminos" className="tly-foot-a" style={{ textDecoration: 'underline' }}>Términos y Condiciones</Link>
         </div>
       </main>
     </div>
