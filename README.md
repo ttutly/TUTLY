@@ -31,7 +31,7 @@
 - **Lenguaje:** JavaScript (ES Modules) + HTML5 / CSS3
 - **Framework y librerías:** React 19, Vite 8, React Router DOM 7
 - **Linter:** Oxlint
-- **Base de datos:** Supabase *(proyecto pausado temporalmente; el prototipo beta actual opera con datos demostrativos locales en el navegador mientras se reactiva la conexión)*
+- **Base de datos y autenticación:** Supabase (PostgreSQL, Auth y Storage)
 - **Hosting:** Vercel (SPA con HTTPS y rewrites en `vercel.json`)
 
 ---
@@ -66,7 +66,7 @@ Requisitos previos: **Node.js** (v18 o superior) y **npm**.
 
 ### Servicios y variables de entorno
 - **Hosting (Vercel):** Sirve la aplicación bajo `https://` usando `vercel.json` para el enrutamiento SPA.
-- **Base de datos (Supabase — pendiente de reactivación):** Cuando se conecte el proyecto de Supabase, las credenciales públicas del cliente deben configurarse fuera del repositorio mediante variables de entorno (`.env.local` en local y Environment Variables en Vercel):
+- **Base de datos (Supabase):** Las credenciales del proyecto se configuran fuera del repositorio mediante variables de entorno (`.env.local` en local y Environment Variables en Vercel):
   ```env
   VITE_SUPABASE_URL=<URL_DEL_PROYECTO_SUPABASE>
   VITE_SUPABASE_ANON_KEY=<ANON_KEY_DE_SUPABASE>
@@ -92,7 +92,7 @@ TUTLY/
 │   ├── components/
 │   │   └── Navbar.jsx      # Barra de navegación superior con etiqueta Versión beta
 │   ├── data/
-│   │   └── demoStore.js    # Estado demostrativo local y datos semilla ficticios
+│   │   └── demoStore.js    # Gestión de estado de pruebas y datos semilla ficticios
 │   ├── Acerca.jsx          # Pantalla «Acerca de» (identidad académica PUCE)
 │   ├── App.jsx             # Definición de rutas de la aplicación
 │   ├── Landing.jsx         # Página de inicio
@@ -140,8 +140,8 @@ La aplicación aplica principio de minimización de datos (ver detalle en `/priv
 ## Licencia y estado
 
 - **Licencia:** [MIT License](LICENSE)
-- **Versión / Estado actual:** `v0.0.0` — **Versión beta (MVP frontend demostrativo)**
+- **Versión / Estado actual:** `v0.0.0` — **Versión beta**
 - **Pendiente por hacer:**
-  - Reactivar el proyecto de Supabase y conectar autenticación real, base de datos con reglas de acceso (RLS) y almacenamiento multimedia (Storage) para fotos y audios.
+  - Refinar reglas de acceso (RLS), manejo de archivos multimedia y validaciones de formularios.
   - Mejorar la compatibilidad de grabación de audio entre Android/Chrome y Safari/iOS y corregir detalles menores del formulario de carga de archivos.
   - Completar pruebas en campo con usuarios en dispositivos Android externos con datos móviles y registrar las capturas finales de despliegue y topes de consumo.
