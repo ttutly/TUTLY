@@ -8,6 +8,7 @@ import {
   getSessionUser,
   resolveDoubt,
   subscribeAuthChange,
+  subscribeDoubtsChange,
 } from './data/demoStore';
 
 const SUBJECT_OPTIONS = [
@@ -41,7 +42,12 @@ function compressImageFile(file) {
     reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error('Formato de imagen no compatible.'));
+      img.onerror = () =>
+        reject(
+          new Error(
+            'Formato de imagen no compatible (si usas iPhone, elige JPG/PNG o captura de pantalla).'
+          )
+        );
       img.onload = () => {
         const maxSide = 900;
         let { width, height } = img;
@@ -120,10 +126,13 @@ export default function Panel() {
   // Delete account confirmation
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteErr, setDeleteErr] = useState('');
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Speech synthesis playback state
   const [speakingId, setSpeakingId] = useState(null);
 
+  const isDeletingRef = useRef(false);
   const imageInputRef = useRef(null);
   const audioInputRef = useRef(null);
   const recorderRef = useRef(null);
@@ -149,15 +158,30 @@ export default function Panel() {
     };
     loadPanel();
 
-    const unsubscribe = subscribeAuthChange((session) => {
-      if (!session && active) {
+    const unsubscribeAuth = subscribeAuthChange((session) => {
+      if (!session && active && !isDeletingRef.current) {
         navigate('/login', { replace: true });
       }
     });
 
+    const unsubscribeDoubts = subscribeDoubtsChange(async () => {
+      if (!active) return;
+      const updated = await getDoubts();
+      if (active) setDoubts(updated);
+    });
+
+    const handleFocusRefresh = async () => {
+      if (!active) return;
+      const updated = await getDoubts();
+      if (active) setDoubts(updated);
+    };
+    window.addEventListener('focus', handleFocusRefresh);
+
     return () => {
       active = false;
-      unsubscribe();
+      unsubscribeAuth();
+      unsubscribeDoubts();
+      window.removeEventListener('focus', handleFocusRefresh);
     };
   }, [navigate]);
 
@@ -187,8 +211,13 @@ export default function Panel() {
   if (!user) return null;
 
   const refreshDoubts = async () => {
-    const list = await getDoubts();
-    setDoubts(list);
+    setIsRefreshing(true);
+    try {
+      const list = await getDoubts();
+      setDoubts(list);
+    } finally {
+      setIsRefreshing(false);
+    }
   };
 
   const clearSelectedImage = () => {
@@ -377,10 +406,20 @@ export default function Panel() {
 
   const handleDeleteAccount = async () => {
     if (isDeleting) return;
+    setDeleteErr('');
     setIsDeleting(true);
+    isDeletingRef.current = true;
     try {
-      await deleteCurrentAccount();
+      const res = await deleteCurrentAccount();
+      if (!res?.ok) {
+        isDeletingRef.current = false;
+        setDeleteErr(res?.error || 'No se pudo eliminar la cuenta. Intenta nuevamente.');
+        return;
+      }
       navigate('/login?deleted=1', { replace: true });
+    } catch {
+      isDeletingRef.current = false;
+      setDeleteErr('Ocurrió un error al eliminar la cuenta.');
     } finally {
       setIsDeleting(false);
     }
@@ -468,6 +507,11 @@ export default function Panel() {
             <p style={{ fontSize: '.85rem', color: '#7F1D1D', lineHeight: 1.6, marginBottom: '14px' }}>
               Esta acción eliminará tu perfil, tu sesión y todas las dudas o imágenes que hayas publicado en esta aplicación.
             </p>
+            {deleteErr && (
+              <p style={{ fontSize: '.84rem', color: '#B91C1C', fontWeight: 600, marginBottom: '12px' }}>
+                {deleteErr}
+              </p>
+            )}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
               <button
                 type="button"
@@ -615,9 +659,20 @@ export default function Panel() {
 
             {/* Student Doubt History */}
             <section>
-              <h2 style={{ fontSize: '1.08rem', fontWeight: 800, marginBottom: '12px', color: 'var(--ink)' }}>
-                Mis dudas ({myDoubts.length})
-              </h2>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
+                <h2 style={{ fontSize: '1.08rem', fontWeight: 800, color: 'var(--ink)' }}>
+                  Mis dudas ({myDoubts.length})
+                </h2>
+                <button
+                  type="button"
+                  disabled={isRefreshing}
+                  onClick={refreshDoubts}
+                  className="tly-btn-secondary"
+                  style={{ padding: '6px 12px', fontSize: '.78rem', opacity: isRefreshing ? 0.65 : 1 }}
+                >
+                  {isRefreshing ? 'Actualizando...' : 'Actualizar'}
+                </button>
+              </div>
 
               {myDoubts.length === 0 ? (
                 <div className="tly-card" style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '.88rem' }}>
@@ -718,7 +773,7 @@ export default function Panel() {
                 Bandeja de consultas estudiantiles
               </h2>
 
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
                 {[
                   { id: 'pendiente', label: 'Pendientes' },
                   { id: 'resuelta', label: 'Resueltas' },
@@ -743,6 +798,15 @@ export default function Panel() {
                     {tab.label}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  disabled={isRefreshing}
+                  onClick={refreshDoubts}
+                  className="tly-btn-secondary"
+                  style={{ padding: '7px 12px', fontSize: '.78rem', opacity: isRefreshing ? 0.65 : 1 }}
+                >
+                  {isRefreshing ? 'Actualizando...' : 'Actualizar'}
+                </button>
               </div>
             </div>
 

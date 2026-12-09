@@ -133,6 +133,24 @@ export function subscribeAuthChange(callback) {
   return () => subscription.unsubscribe();
 }
 
+export function subscribeDoubtsChange(callback) {
+  if (!isSupabaseConfigured || !supabase) return () => {};
+  const channel = supabase
+    .channel('tutly-dudas-live')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'dudas' },
+      () => {
+        callback();
+      }
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+
 export async function getSessionUser() {
   if (!isSupabaseConfigured || !supabase) return null;
   const {
@@ -237,33 +255,74 @@ export async function logoutUser() {
 }
 
 export async function deleteCurrentAccount() {
-  const client = requireSupabase();
-  const current = await getSessionUser();
-  if (!current) return { ok: false };
+  try {
+    const client = requireSupabase();
+    const current = await getSessionUser();
+    if (!current) return { ok: false, error: 'No hay una sesión activa.' };
 
-  if (current.isDemoSeed) {
-    await client
+    // Remove user's uploaded media paths (best effort) before deleting rows
+    const { data: userDoubts } = await client
       .from('dudas')
-      .delete()
-      .eq('author_id', current.id)
-      .eq('is_demo_seed', false);
-    await client.auth.signOut();
-    return { ok: true, isDemo: true };
-  }
+      .select('image_url, audio_url, is_demo_seed')
+      .eq('author_id', current.id);
 
-  await client.from('dudas').delete().eq('author_id', current.id);
-  await client.from('profiles').delete().eq('id', current.id);
-  await client.auth.signOut();
-  return { ok: true, isDemo: false };
+    const ownPaths = [];
+    if (Array.isArray(userDoubts)) {
+      for (const row of userDoubts) {
+        if (current.isDemoSeed && row.is_demo_seed) continue;
+        if (isStoragePath(row.image_url) && row.image_url.startsWith(`${current.id}/`)) {
+          ownPaths.push(row.image_url);
+        }
+        if (isStoragePath(row.audio_url) && row.audio_url.startsWith(`${current.id}/`)) {
+          ownPaths.push(row.audio_url);
+        }
+      }
+    }
+    if (ownPaths.length > 0) {
+      await client.storage.from(MEDIA_BUCKET).remove(ownPaths);
+    }
+
+    if (current.isDemoSeed) {
+      const { error: demoDelErr } = await client
+        .from('dudas')
+        .delete()
+        .eq('author_id', current.id)
+        .eq('is_demo_seed', false);
+      if (demoDelErr) {
+        return { ok: false, error: 'No se pudieron eliminar tus consultas de prueba.' };
+      }
+      await client.auth.signOut();
+      return { ok: true, isDemo: true };
+    }
+
+    const { error: dudasErr } = await client.from('dudas').delete().eq('author_id', current.id);
+    if (dudasErr) {
+      return { ok: false, error: 'No se pudieron eliminar tus consultas en la base de datos.' };
+    }
+
+    const { error: profileErr } = await client.from('profiles').delete().eq('id', current.id);
+    if (profileErr) {
+      return { ok: false, error: 'No se pudo eliminar tu perfil en la base de datos.' };
+    }
+
+    await client.auth.signOut();
+    return { ok: true, isDemo: false };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'No se pudo eliminar la cuenta.' };
+  }
 }
 
 export async function resetDemoData() {
-  const client = requireSupabase();
-  const { error } = await client.rpc('restore_demo_data');
-  if (error) {
-    return { ok: false, error: 'No se pudieron restaurar las consultas de prueba.' };
+  try {
+    const client = requireSupabase();
+    const { error } = await client.rpc('restore_demo_data');
+    if (error) {
+      return { ok: false, error: 'No se pudieron restaurar las consultas de prueba.' };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'No se pudieron restaurar las consultas de prueba.' };
   }
-  return { ok: true };
 }
 
 function isStoragePath(value) {
@@ -434,13 +493,14 @@ export async function resolveDoubt(
     const client = requireSupabase();
     let finalAudioPath = existingAudioPath || '';
     if (audioBlob) {
-      const mimeType = audioBlob.type || 'audio/webm';
+      const rawMimeType = audioBlob.type || 'audio/webm';
+      const contentType = rawMimeType.split(';')[0].trim() || 'audio/webm';
       finalAudioPath = await uploadMediaBlob({
         userId: user.id,
         folder: 'replies',
         blob: audioBlob,
-        extension: getAudioExtension(mimeType),
-        contentType: mimeType,
+        extension: getAudioExtension(contentType),
+        contentType,
       });
     }
 

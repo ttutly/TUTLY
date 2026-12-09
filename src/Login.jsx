@@ -10,6 +10,7 @@ import {
   registerUser,
   resetDemoData,
 } from './data/demoStore';
+import { isSupabaseConfigured } from './lib/supabaseClient';
 
 export default function Login({ initialMode = 'login' }) {
   const navigate = useNavigate();
@@ -245,6 +246,22 @@ export default function Login({ initialMode = 'login' }) {
 
           {/* Card */}
           <div className="tly-card" style={{ padding: 'clamp(20px, 4vw, 28px)' }}>
+            {!isSupabaseConfigured && (
+              <div
+                style={{
+                  background: 'var(--accent-soft)',
+                  border: '1px solid var(--accent-border)',
+                  borderRadius: '9px',
+                  padding: '10px 13px',
+                  marginBottom: '16px',
+                  fontSize: '.82rem',
+                  color: 'var(--accent-ink)',
+                  lineHeight: 1.5,
+                }}
+              >
+                Configuración pendiente en este entorno: agrega <code>VITE_SUPABASE_URL</code> y <code>VITE_SUPABASE_ANON_KEY</code> en <code>.env.local</code> (o en Vercel) para activar el acceso.
+              </div>
+            )}
             {infoMsg && (
               <div
                 style={{
@@ -508,7 +525,7 @@ export default function Login({ initialMode = 'login' }) {
                     id="reg-email"
                     type="email"
                     autoComplete="email"
-                    placeholder="prueba4@ejemplo.com"
+                    placeholder="prueba4@tutly.com"
                     value={regEmail}
                     onChange={(e) => setRegEmail(e.target.value)}
                     className="tly-input"

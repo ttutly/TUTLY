@@ -76,9 +76,9 @@ Requisitos previos: **Node.js** (v18 o superior) y **npm**.
 
 ### Cuentas de prueba (datos ficticios)
 El prototipo incluye 3 usuarios ficticios precargados accesibles con un clic desde `/login` para pruebas:
-- `prueba1@ejemplo.com` — **Estudiante Uno** (`2.º BGU, paralelo A`)
-- `prueba2@ejemplo.com` — **Estudiante Dos** (`3.º BGU, paralelo B`)
-- `prueba3@ejemplo.com` — **Docente Prueba** (`Matemáticas`)
+- `prueba1@tutly.com` — **Estudiante Uno** (`2.º BGU, paralelo A`)
+- `prueba2@tutly.com` — **Estudiante Dos** (`3.º BGU, paralelo B`)
+- `prueba3@tutly.com` — **Docente Prueba** (`Matemáticas`)
 
 ---
 
@@ -92,7 +92,9 @@ TUTLY/
 │   ├── components/
 │   │   └── Navbar.jsx      # Barra de navegación superior con etiqueta Versión beta
 │   ├── data/
-│   │   └── demoStore.js    # Gestión de estado de pruebas y datos semilla ficticios
+│   │   └── demoStore.js    # Integración con Supabase (Auth, BD, Storage) y datos semilla
+│   ├── lib/
+│   │   └── supabaseClient.js # Configuración del cliente Supabase
 │   ├── Acerca.jsx          # Pantalla «Acerca de» (identidad académica PUCE)
 │   ├── App.jsx             # Definición de rutas de la aplicación
 │   ├── Landing.jsx         # Página de inicio
@@ -101,7 +103,9 @@ TUTLY/
 │   ├── Privacidad.jsx      # Política de Privacidad
 │   ├── Terminos.jsx        # Términos y Condiciones
 │   └── main.jsx            # Punto de entrada React
+├── .env.example            # Plantilla de variables de entorno (sin claves reales)
 ├── .gitignore              # Exclusión de node_modules, dist y archivos .env
+├── Manual_de_Usuario_TUTLY.pdf # Manual de usuario para estudiantes y docentes
 ├── index.html              # Documento HTML base
 ├── package.json            # Dependencias y scripts npm
 ├── vercel.json             # Configuración de rewrites SPA para Vercel
@@ -111,12 +115,14 @@ TUTLY/
 
 ---
 
-## Privacidad y datos
+## Protección de datos personales
 
-La aplicación aplica principio de minimización de datos (ver detalle en `/privacidad` y `/acerca`):
-- **Datos solicitados:** Nombre o alias, rol (`estudiante` o `docente`), curso/paralelo o materia, correo electrónico y contraseña, además del contenido académico de la duda (texto, foto o audio).
-- **Datos que NO se piden:** Cédula, dirección domiciliaria, teléfono, calificaciones reales, datos de salud ni ubicación en vivo.
-- **Consentimiento y control:** El registro exige marcar explícitamente la aceptación de la Política de Privacidad (desmarcada por defecto) y el usuario puede eliminar su cuenta y todas sus consultas desde el botón **«Eliminar mi cuenta y datos»** en `/panel`.
+La aplicación aplica el principio de minimización y protección de datos personales para estudiantes (incluidos menores de edad) y docentes (ver detalle completo en `/privacidad` y `/acerca`):
+- **Datos solicitados (mínimos indispensables):** Nombre o alias, rol (`estudiante` o `docente`), curso/paralelo o materia, correo electrónico y contraseña, además del contenido académico de la consulta (texto, imagen opcional del ejercicio o audio corto).
+- **Datos que NO se piden ni almacenan:** Número de cédula, dirección domiciliaria, teléfono, calificaciones reales, datos de salud ni ubicación en vivo.
+- **Consentimiento previo:** El formulario de registro exige marcar manualmente la casilla **«Leí y acepto la Política de Privacidad»** (desmarcada por defecto) antes de crear la cuenta.
+- **Seguridad y resguardo:** Las comunicaciones viajan cifradas bajo HTTPS; las cuentas se gestionan con **Supabase Auth**, la base de datos y el bucket privado de multimedia (`tutorias-media`) operan con reglas de acceso (**RLS**) y URLs firmadas temporales, y las consultas no se envían a servicios externos de IA ni a rastreadores publicitarios.
+- **Derecho de eliminación:** El usuario puede borrar su perfil, sus consultas y sus archivos asociados directamente desde el botón **«Eliminar mi cuenta y datos»** en `/panel`, o solicitarlo escribiendo a `ttutly7@gmail.com`.
 
 ---
 
@@ -128,11 +134,15 @@ La aplicación aplica principio de minimización de datos (ver detalle en `/priv
 - Bryan Proaño
 - Joel Nasevilla
 
+**Profesor tutor:** Ing. Francisco Rodríguez, MsC (`frodriguez@puce.edu.ec`)
+
 **Contacto de soporte del equipo:**
 - **Teléfono:** `0979232463`
 - **Correo del equipo y privacidad:** `ttutly7@gmail.com`
 
-> Proyecto académico estudiantil de la carrera de Ingeniería de Sistemas de Información de la Pontificia Universidad Católica del Ecuador (PUCE), asignatura Emprendimiento Tecnológico, desarrollado con metodología de aprendizaje-servicio y con el apoyo de la Coordinación de Aprendizaje-Servicio. No es un producto oficial de la PUCE. Profesor tutor: Ing. Francisco Rodríguez, MsC · `frodriguez@puce.edu.ec`.
+> Proyecto académico de Emprendimiento Tecnológico (NRC 2667), PUCE, 2026. No es un producto oficial de la PUCE.
+>
+> Desarrollado por estudiantes de la carrera de Ingeniería de Sistemas de Información de la Pontificia Universidad Católica del Ecuador (PUCE) con metodología de aprendizaje-servicio y con el apoyo de la Coordinación de Aprendizaje-Servicio. Profesor tutor: Ing. Francisco Rodríguez, MsC · `frodriguez@puce.edu.ec`.
 
 ---
 
