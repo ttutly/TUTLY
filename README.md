@@ -6,7 +6,7 @@
 
 ## Captura / Demo
 
-- **App web (HTTPS en Vercel):** `https://<tu-despliegue>.vercel.app` *(reemplazar con la URL activa de tu proyecto en Vercel o agregar aquí una captura de pantalla de la vista principal).*
+- **App web (HTTPS en Vercel):** https://tutly-delta.vercel.app/
 - **Ejecución local:** `http://localhost:5173/`
 
 ---
@@ -146,11 +146,7 @@ La aplicación aplica el principio de minimización y protección de datos perso
 
 ---
 
-## Licencia y estado
+## Licencia
 
 - **Licencia:** [MIT License](LICENSE)
-- **Versión / Estado actual:** `v0.0.0` — **Versión beta**
-- **Pendiente por hacer:**
-  - Refinar reglas de acceso (RLS), manejo de archivos multimedia y validaciones de formularios.
-  - Mejorar la compatibilidad de grabación de audio entre Android/Chrome y Safari/iOS y corregir detalles menores del formulario de carga de archivos.
-  - Completar pruebas en campo con usuarios en dispositivos Android externos con datos móviles y registrar las capturas finales de despliegue y topes de consumo.
+- **Versión actual:** `v0.0.0` — **Versión beta**
